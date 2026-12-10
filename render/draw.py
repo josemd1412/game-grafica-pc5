@@ -47,15 +47,16 @@ def circulo(x, y, radio, color, alfa=1.0):
     abanico(vertices, color, alfa)
 
 
-def sprite(textura, x, y, angulo, tam):
+def sprite(textura, x, y, angulo, tam, alfa=1.0):
     """Dibuja la textura centrada en (x, y), de tam x tam píxeles, girada `angulo`
-    grados (0 = la imagen tal cual, mirando a la derecha; 90 = mirando abajo)."""
+    grados (0 = la imagen tal cual, mirando a la derecha; 90 = mirando abajo).
+    Con alfa menor que 1 se ve tenue."""
     mitad = tam / 2
 
     glEnable(GL_TEXTURE_2D)
     glBindTexture(GL_TEXTURE_2D, textura)
     # Blanco: la textura se ve con sus colores originales.
-    glColor4f(1.0, 1.0, 1.0, 1.0)
+    glColor4f(1.0, 1.0, 1.0, alfa)
 
     glPushMatrix()
     # Primero se gira alrededor del (0, 0) y luego se lleva a (x, y).

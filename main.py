@@ -6,7 +6,7 @@ import pygame
 
 import scenes
 from game import config
-from render import canvas
+from render import canvas, lights
 
 PASO = 1 / 60   # la simulación siempre avanza en pasos de este tamaño
 
@@ -28,6 +28,7 @@ PULSADAS = {
     pygame.K_x: "version_moto",
     pygame.K_c: "version_helicoptero",
     pygame.K_r: "reiniciar",
+    pygame.K_RETURN: "confirmar", pygame.K_KP_ENTER: "confirmar",
     pygame.K_ESCAPE: "salir",
 }
 
@@ -61,8 +62,9 @@ def simular(escena, mantenidas, pulsadas, acumulado):
 
 def main():
     canvas.iniciar_ventana()
+    lights.iniciar_luces()           # necesita la ventana ya abierta
     reloj = pygame.time.Clock()
-    escena = scenes.EscenaJuego()
+    escena = scenes.EscenaTitulo()
     pulsadas = set()
     acumulado = 0.0
 

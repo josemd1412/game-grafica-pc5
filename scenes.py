@@ -1,4 +1,9 @@
-"""Escenas del juego. Cada una tiene:
+"""Escenas del juego, en este orden:
+
+    EscenaTitulo -> EscenaInstrucciones -> EscenaJuego -> EscenaZoo (ganas)
+                                                       -> EscenaDerrota (pierdes)
+
+Cada una tiene:
 
     actualizar(acciones, dt) -> la escena que sigue (normalmente ella misma)
     dibujar()
@@ -6,10 +11,14 @@
 `acciones` es un conjunto de nombres que arma main.py:
     mantenidas:  "arriba", "abajo", "izquierda", "derecha", "usar"
     de un golpe: "ladron_1", "ladron_2", "ladron_3", "version_lancha",
-                 "version_moto", "version_helicoptero", "reiniciar"
+                 "version_moto", "version_helicoptero", "reiniciar",
+                 "confirmar" (Enter)
 """
+import math
+import os
+
 from game import config, level, police, rules, thief
-from render import canvas, draw, text
+from render import canvas, draw, hud, lights, text, textures, zoo
 
 SEGUNDOS_MENSAJE = 3.0
 # Al cambiar de ladrón hay un momento en el que no sube la sospecha, para que
@@ -25,21 +34,231 @@ def nombre_corto(indice):
     return config.LADRONES[indice]["titulo"].split(",")[0]
 
 
-def dibujar_ladron(ladron, escondido):
-    """Un ladrón. Los escondidos se ven tenues."""
-    radio = config.RADIO_PERSONAJE
+# Ruta completa: así funciona aunque se ejecute main.py desde otra carpeta
+CARPETA_SPRITES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "assets", "sprites")
+TAM_LADRON = 52
+TAM_POLICIA = 40
+# En la imagen los pies están abajo: se sube el sprite para que caigan en (x, y)
+SUBIR_SPRITE = 19
+
+GRIS = (180, 172, 205)
+PANEL = (45, 31, 82)
+
+
+def textura(nombre):
+    """Textura de assets/sprites/<nombre>.png (textures la guarda en caché)."""
+    return textures.cargar(os.path.join(CARPETA_SPRITES, nombre + ".png"))
+
+
+def dibujar_ladron(ladron, escondido, rebote=0.0):
+    """Un ladrón de pie, visto de frente (nunca se gira).
+    Los escondidos se ven tenues; `rebote` lo levanta al caminar."""
+    imagen = textura(ladron.nombre)
+    y = ladron.y - SUBIR_SPRITE
     if escondido:
-        draw.circulo(ladron.x, ladron.y, radio, ladron.color, 0.35)
-    else:
-        # Borde blanco para que se note cuál es el que controlas
-        draw.circulo(ladron.x, ladron.y, radio + 3, config.BLANCO)
-        draw.circulo(ladron.x, ladron.y, radio, ladron.color)
+        draw.sprite(imagen, ladron.x, y, 0, TAM_LADRON, 0.4)
+        return
+
+    # El que controlas: brillo en el suelo y una flecha sobre la cabeza
+    draw.circulo(ladron.x, ladron.y + 2, 19, config.BLANCO, 0.35)
+    draw.sprite(imagen, ladron.x, y - rebote, 0, TAM_LADRON)
+    punta = y - rebote - TAM_LADRON / 2 + 2
+    draw.abanico([(ladron.x - 11, punta - 15), (ladron.x + 11, punta - 15),
+                  (ladron.x, punta + 1)], config.BLANCO)
+    draw.abanico([(ladron.x - 7, punta - 13), (ladron.x + 7, punta - 13),
+                  (ladron.x, punta - 3)], ladron.color)
 
 
 def dibujar_policia(policia):
-    """Un policía (su cono se dibuja aparte)."""
-    draw.circulo(policia.x, policia.y, config.RADIO_PERSONAJE + 2, config.BLANCO)
-    draw.circulo(policia.x, policia.y, config.RADIO_PERSONAJE, config.AZUL_POLICIA)
+    """Un policía visto desde arriba, girado hacia donde mira
+    (su cono se dibuja aparte)."""
+    draw.sprite(textura("policia"), policia.x, policia.y, policia.angulo, TAM_POLICIA)
+
+
+def dibujar_sirenas(t):
+    """Las luces de patrulla, sumadas a lo que ya está dibujado."""
+    for i, (x, y) in enumerate(level.SIRENAS):
+        # Media vuelta de diferencia: una está azul cuando la otra está roja
+        lights.dibujar_sirena(x, y, t + 0.5 * i)
+
+
+def centrado(mensaje, y, tam, color, x=config.ANCHO / 2):
+    """Atajo para escribir un texto centrado."""
+    text.escribir(mensaje, x, y, tam, color, centrado=True)
+
+
+def parpadeo(mensaje, y, t):
+    """Aviso de "presiona una tecla" que cambia de color para llamar la atención."""
+    color = config.BLANCO if t % 1.0 < 0.65 else config.AMARILLO
+    draw.rect(config.ANCHO / 2 - 200, y - 21, 400, 42, PANEL)
+    centrado(mensaje, y, 34, color)
+
+
+class EscenaTitulo:
+    """Primera pantalla: nombre del juego y los tres ladrones."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def actualizar(self, acciones, dt):
+        self.t += dt
+        if "confirmar" in acciones:
+            return EscenaInstrucciones()
+        return self
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        lights.dibujar_sirena(110, 110, self.t)
+        lights.dibujar_sirena(config.ANCHO - 110, 110, self.t + 0.5)
+
+        centrado("TRES VOCES", 110, 130, config.BLANCO)
+        centrado("Tres personas hacen un tigre", 195, 44, config.NARANJA_TIGRE)
+
+        for i, datos in enumerate(config.LADRONES):
+            x = config.ANCHO / 2 + (i - 1) * 220
+            draw.sprite(textura(datos["nombre"]), x, 355, 0, 200)
+            centrado(datos["titulo"], 480, 30, datos["color"], x)
+
+        parpadeo("Presiona ENTER", 560, self.t)
+        centrado("Esc para salir", 612, 22, GRIS)
+
+
+class EscenaInstrucciones:
+    """Una sola pantalla con todo lo necesario para jugar sin ayuda."""
+
+    # Dónde está el punto de cada fuente, para que el jugador lo encuentre
+    LUGARES = {
+        "telefono": "en la oficina, a la izquierda",
+        "vehiculo": "en la calle, abajo",
+        "computadora": "arriba a la derecha",
+    }
+
+    PASOS = (
+        ("Lleva a un ladrón a SU punto sin pisar los conos azules:",
+         "es lo que ve la policía. Si te ven, sube la SOSPECHA."),
+        ("Allí elige un cuento (Z, X o C) y MANTÉN la tecla E.",
+         "Haz lo mismo con los otros dos ladrones, con el MISMO cuento."),
+        ("Cuando los tres hayan mentido, la policía se va.",
+         "Lleva a los tres ladrones, uno por uno, a la SALIDA."),
+    )
+
+    CONTROLES = (
+        ("WASD o flechas", "moverse"),
+        ("1  2  3", "cambiar de ladrón"),
+        ("Z  X  C", "elegir el cuento"),
+        ("E (mantener)", "mentir"),
+        ("R", "reiniciar"),
+        ("Esc", "salir"),
+    )
+
+    def __init__(self):
+        self.t = 0.0
+
+    def actualizar(self, acciones, dt):
+        self.t += dt
+        if "confirmar" in acciones:
+            return EscenaJuego()
+        return self
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        self._objetivo()
+        self._pasos()
+        self._ladrones()
+        self._aviso()
+        self._controles()
+        parpadeo("Presiona ENTER para empezar", 612, self.t)
+
+    def _objetivo(self):
+        centrado("OBJETIVO: escapar del banco engañando a la policía", 22, 28, GRIS)
+        centrado("Que la policía oiga la MISMA mentira de tus TRES ladrones.", 55, 40,
+                 config.BLANCO)
+        centrado("No dejes que te vean.", 88, 40, config.ROJO_ALERTA)
+
+    def _pasos(self):
+        for i, (linea1, linea2) in enumerate(self.PASOS):
+            y = 130 + i * 56
+            draw.circulo(150, y + 11, 18, config.BLANCO)
+            centrado(str(i + 1), y + 12, 32, config.NEGRO, 150)
+            text.escribir(linea1, 182, y - 8, 28, config.BLANCO)
+            text.escribir(linea2, 182, y + 16, 28, config.BLANCO)
+
+    def _ladrones(self):
+        """Tres tarjetas: qué ladrón va a qué punto."""
+        centrado("CADA LADRÓN SOLO PUEDE MENTIR EN SU PUNTO", 307, 26, GRIS)
+        for i, datos in enumerate(config.LADRONES):
+            x = 24 + i * 308
+            color = datos["color"]
+            fuente = datos["fuente"]
+            draw.rect(x, 323, 296, 100, PANEL)
+            draw.rect(x, 323, 296, 4, color)
+            draw.sprite(textura(datos["nombre"]), x + 38, 376, 0, 84)
+            nombre = nombre_corto(i)
+            text.escribir(f"Tecla {i + 1}: {nombre}", x + 76, 336, 28, color)
+            text.escribir(config.NOMBRES_FUENTE[fuente].upper(), x + 76, 364, 34,
+                          config.BLANCO)
+            text.escribir(self.LUGARES[fuente], x + 76, 396, 21, GRIS)
+
+    def _aviso(self):
+        """Lo que más se olvida."""
+        draw.rect(24, 434, config.ANCHO - 48, 62, config.AMARILLO)
+        centrado("¡RECUERDA TU PRIMERA VERSIÓN! El juego no te la vuelve a mostrar.",
+                 453, 31, config.NEGRO)
+        centrado("Cambiar de cuento sube la sospecha. Pierdes si llega a 100% "
+                 "o si pasan 3 minutos.", 480, 24, config.NEGRO)
+
+    def _controles(self):
+        """Dos filas de tres: la tecla y lo que hace."""
+        for i, (tecla, accion) in enumerate(self.CONTROLES):
+            x = (30, 330, 650)[i % 3]
+            y = 511 + (i // 3) * 34
+            draw.rect(x, y, 132, 27, PANEL)
+            centrado(tecla, y + 14, 24, config.TURQUESA, x + 66)
+            text.escribir(accion, x + 140, y + 5, 22, config.BLANCO)
+
+
+class EscenaZoo:
+    """Final de victoria: el zoológico (render/zoo.py)."""
+
+    def __init__(self, version):
+        self.version = version
+        self.t = 0.0                    # segundos desde la victoria
+
+    def actualizar(self, acciones, dt):
+        if "reiniciar" in acciones:
+            return EscenaJuego()
+        self.t += dt
+        return self
+
+    def dibujar(self):
+        zoo.dibujar_zoo(self.t, self.version)
+
+
+class EscenaDerrota:
+    """Final de derrota, con el motivo."""
+
+    def __init__(self, motivo):
+        self.motivo = motivo
+        self.t = 0.0
+
+    def actualizar(self, acciones, dt):
+        if "reiniciar" in acciones:
+            return EscenaJuego()
+        self.t += dt
+        return self
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        lights.dibujar_sirena(config.ANCHO / 2 - 150, 330, self.t)
+        lights.dibujar_sirena(config.ANCHO / 2 + 150, 330, self.t + 0.5)
+
+        centrado("PERDISTE", 140, 130, config.ROJO_ALERTA)
+        centrado(self.motivo, 230, 40, config.BLANCO)
+        draw.sprite(textura("policia"), config.ANCHO / 2, 350, -90, 140)
+        centrado("El rumor no convenció a nadie.", 470, 30, GRIS)
+        parpadeo("R para jugar de nuevo", 540, self.t)
+        centrado("Esc para salir", 595, 24, GRIS)
 
 
 class EscenaJuego:
@@ -51,7 +270,7 @@ class EscenaJuego:
         self.policias = police.crear_policias()
         self.activo = 0                 # índice del ladrón que controlas
 
-        # Datos que necesitará la barra de estado (hud.dibujar_hud)
+        # Datos que usa la barra de estado (hud.dibujar_hud)
         self.mensaje = ""
         self.en_punto = False           # ¿está en SU punto de mentira?
         self.seleccion = None           # versión elegida con Z/X/C
@@ -62,6 +281,10 @@ class EscenaJuego:
         self.soltar_usar = False        # después de mentir hay que soltar E
         self.gracia = 0.0
         self.espera_gracia = 0.0
+
+        # Solo para el dibujo
+        self.t = 0.0                    # segundos de partida (sirenas)
+        self.caminando = 0.0            # segundos que lleva caminando (rebote)
 
     @property
     def ladron(self):
@@ -74,7 +297,7 @@ class EscenaJuego:
         if "reiniciar" in acciones:
             return EscenaJuego()
         if self.reglas.estado != "jugando":
-            return self
+            return self._escena_final()
 
         self._pasar_tiempo(dt)
         self._cambiar_ladron(acciones)
@@ -87,7 +310,15 @@ class EscenaJuego:
 
         visto = self.gracia <= 0 and self._te_ven()
         self.reglas.actualizar(dt, visto)
+        if self.reglas.estado != "jugando":
+            return self._escena_final()
         return self
+
+    def _escena_final(self):
+        """La pantalla que toca cuando la partida termina."""
+        if self.reglas.estado == "ganado":
+            return EscenaZoo(self.reglas.version)
+        return EscenaDerrota(self.reglas.motivo)
 
     def mostrar(self, mensaje):
         """Enseña un mensaje durante unos segundos."""
@@ -96,6 +327,7 @@ class EscenaJuego:
 
     def _pasar_tiempo(self, dt):
         """Descuenta los cronómetros de la escena."""
+        self.t += dt
         self.gracia = max(0.0, self.gracia - dt)
         self.espera_gracia = max(0.0, self.espera_gracia - dt)
         self.tiempo_mensaje = max(0.0, self.tiempo_mensaje - dt)
@@ -135,7 +367,13 @@ class EscenaJuego:
         # True vale 1 y False vale 0, así que cada resta da -1, 0 o 1
         dx = ("derecha" in acciones) - ("izquierda" in acciones)
         dy = ("abajo" in acciones) - ("arriba" in acciones)
+        antes = (self.ladron.x, self.ladron.y)
         self.ladron.mover(dx, dy, dt)
+        # Solo rebota si de verdad avanzó (no si empuja una pared)
+        if (self.ladron.x, self.ladron.y) != antes:
+            self.caminando += dt
+        else:
+            self.caminando = 0.0
 
     def _usar_punto(self, acciones, dt):
         """Elegir versión (Z/X/C) y mantener E en el punto propio."""
@@ -184,7 +422,7 @@ class EscenaJuego:
         # Con las tres fuentes convencidas, la policía se va
         if self.reglas.creencia == len(config.SEGUNDOS_PARA_MENTIR):
             self.policias = []
-            self.mostrar("¡La policía persigue al tigre! Todos a la salida.")
+            self.mostrar("¡La policía persigue al tigre!")
 
     def _mensaje_punto_ajeno(self, fuente):
         """Explica de quién es el punto que se quiere usar."""
@@ -219,6 +457,7 @@ class EscenaJuego:
     def dibujar(self):
         canvas.limpiar(config.FONDO)
         draw.mapa()
+        dibujar_sirenas(self.t)
         self._dibujar_salida()
         self._dibujar_puntos()
 
@@ -229,19 +468,18 @@ class EscenaJuego:
                 color = config.AZUL_POLICIA
             draw.abanico(policia.cono(), color, 0.35)
 
-        # Primero los escondidos, para que el activo quede encima
+        # Primero los escondidos y al final el activo, para que quede encima
         for i, ladron in enumerate(self.ladrones):
             if i != self.activo and not ladron.a_salvo:
                 dibujar_ladron(ladron, escondido=True)
-        if not self.ladron.a_salvo:
-            dibujar_ladron(self.ladron, escondido=False)
-
         for policia in self.policias:
             dibujar_policia(policia)
+        if not self.ladron.a_salvo:
+            rebote = 4 * abs(math.sin(self.caminando * 12))
+            dibujar_ladron(self.ladron, escondido=False, rebote=rebote)
 
-        self._dibujar_barra()
-        if self.reglas.estado != "jugando":
-            self._dibujar_final()
+        hud.dibujar_hud(self.reglas, self.ladron, self.mensaje, self.en_punto,
+                        self.seleccion, self.progreso)
 
     def _dibujar_salida(self):
         x, y = level.SALIDA
@@ -261,45 +499,3 @@ class EscenaJuego:
             draw.rect(x - 11, y - 11, 22, 22, config.NEGRO, 0.7)
             etiqueta = f"{i + 1}. {config.NOMBRES_FUENTE[fuente]}"
             text.escribir(etiqueta, x, y - 27, 20, datos["color"], centrado=True)
-
-    def _dibujar_barra(self):
-        """Barra de estado provisional (la reemplazará hud.dibujar_hud)."""
-        reglas = self.reglas
-        draw.rect(0, 0, config.ANCHO, config.ALTO_HUD, config.NEGRO)
-
-        estado = (f"Creencia {reglas.creencia}/3    "
-                  f"Sospecha {int(reglas.sospecha)}/100    "
-                  f"Tiempo {int(reglas.tiempo)} s")
-        text.escribir(estado, 16, 10, 26, config.BLANCO)
-        titulo = config.LADRONES[self.activo]["titulo"]
-        text.escribir(titulo, 720, 10, 26, self.ladron.color)
-
-        # Segunda línea: el mensaje, o las instrucciones del punto
-        if self.mensaje:
-            text.escribir(self.mensaje, 16, 38, 24, config.AMARILLO)
-        elif self.en_punto:
-            if self.seleccion is None:
-                ayuda = "Elige: Z lancha, X moto, C helicóptero"
-            else:
-                nombre = config.NOMBRES_VERSION[self.seleccion]
-                ayuda = f"Versión: {nombre}. Mantén E"
-            text.escribir(ayuda, 16, 38, 24, config.TURQUESA)
-
-        # Barrita de progreso de la mentira
-        if self.progreso > 0:
-            draw.rect(720, 40, 200, 12, config.PARED)
-            draw.rect(720, 40, 200 * self.progreso, 12, config.TURQUESA)
-
-    def _dibujar_final(self):
-        """Texto provisional de victoria o derrota."""
-        draw.rect(0, 0, config.ANCHO, config.ALTO, config.NEGRO, 0.75)
-        if self.reglas.estado == "ganado":
-            titulo, detalle = "¡Escaparon los tres!", "Tres personas hacen un tigre."
-        else:
-            titulo, detalle = "Perdiste", self.reglas.motivo
-        x = config.ANCHO / 2
-        y = config.ALTO / 2
-        text.escribir(titulo, x, y - 50, 64, config.BLANCO, centrado=True)
-        text.escribir(detalle, x, y + 10, 30, config.AMARILLO, centrado=True)
-        text.escribir("R para reiniciar, Esc para salir", x, y + 60, 26,
-                      config.BLANCO, centrado=True)

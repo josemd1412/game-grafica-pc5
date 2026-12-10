@@ -1,5 +1,7 @@
-"""Pruebas de la escena de juego, sin abrir ventana: solo se llama a actualizar()."""
+"""Pruebas de las escenas, sin abrir ventana: solo se llama a actualizar()."""
 import unittest
+
+import pygame
 
 import main
 import scenes
@@ -186,6 +188,53 @@ class PruebaCambioYPolicias(unittest.TestCase):
         correr(e, 0.6, {"usar"})
         self.assertEqual(e.reglas.creencia, 3)
         self.assertEqual(e.policias, [])
+
+
+class PruebaPantallas(unittest.TestCase):
+
+    def test_titulo_instrucciones_juego(self):
+        titulo = scenes.EscenaTitulo()
+        self.assertIs(pulsar(titulo, "reiniciar"), titulo)
+        instrucciones = pulsar(titulo, "confirmar")
+        self.assertIsInstance(instrucciones, scenes.EscenaInstrucciones)
+        self.assertIs(correr(instrucciones, 1), instrucciones)   # espera a Enter
+        self.assertIsInstance(pulsar(instrucciones, "confirmar"), scenes.EscenaJuego)
+
+    def test_un_solo_enter_no_salta_las_instrucciones(self):
+        escena, _ = main.simular(scenes.EscenaTitulo(), set(), {"confirmar"},
+                                 main.PASO * 5.5)
+        self.assertIsInstance(escena, scenes.EscenaInstrucciones)
+
+    def test_enter_esta_en_el_teclado(self):
+        self.assertEqual(main.PULSADAS[pygame.K_RETURN], "confirmar")
+        self.assertEqual(main.PULSADAS[pygame.K_KP_ENTER], "confirmar")
+
+    def test_ganar_lleva_al_zoologico(self):
+        e = scenes.EscenaJuego()
+        e.policias = []
+        e.reglas.creencia = 3
+        e.reglas.version = "moto"
+        e.reglas.a_salvo = {"lucia", "cj"}
+        poner(e, level.SALIDA)
+        zoo = pulsar(e, "nada")
+        self.assertIsInstance(zoo, scenes.EscenaZoo)
+        self.assertEqual(zoo.version, "moto")
+        self.assertEqual(zoo.t, 0)
+        self.assertIs(correr(zoo, 5), zoo)
+        self.assertAlmostEqual(zoo.t, 5)
+        self.assertIsInstance(pulsar(zoo, "reiniciar"), scenes.EscenaJuego)
+
+    def test_perder_lleva_a_la_derrota(self):
+        e = scenes.EscenaJuego()
+        e.policias = []
+        e.reglas.tiempo = PASO / 2
+        derrota = pulsar(e, "nada")
+        self.assertIsInstance(derrota, scenes.EscenaDerrota)
+        self.assertEqual(derrota.motivo, e.reglas.motivo)
+        self.assertIs(pulsar(derrota, "confirmar"), derrota)
+        nueva = pulsar(derrota, "reiniciar")
+        self.assertIsInstance(nueva, scenes.EscenaJuego)
+        self.assertEqual(nueva.reglas.estado, "jugando")
 
 
 class PruebaBucle(unittest.TestCase):
