@@ -27,6 +27,8 @@ SEGUNDOS_GRACIA = 1.0
 # La gracia no se puede volver a pedir enseguida (si no, bastaría con cambiar
 # de ladrón todo el tiempo para ser invisible).
 SEGUNDOS_ENTRE_GRACIAS = 5.0
+# R está junto a E: durante la partida hay que pulsarla dos veces en este tiempo
+SEGUNDOS_CONFIRMAR_REINICIO = 2.0
 
 
 def nombre_corto(indice):
@@ -281,6 +283,7 @@ class EscenaJuego:
         self.soltar_usar = False        # después de mentir hay que soltar E
         self.gracia = 0.0
         self.espera_gracia = 0.0
+        self.espera_reinicio = 0.0      # mayor que 0: otra R reinicia
 
         # Solo para el dibujo
         self.t = 0.0                    # segundos de partida (sirenas)
@@ -295,11 +298,15 @@ class EscenaJuego:
 
     def actualizar(self, acciones, dt):
         if "reiniciar" in acciones:
-            return EscenaJuego()
+            # Con la partida terminada basta una vez; jugando, hay que repetir
+            if self.espera_reinicio > 0 or self.reglas.estado != "jugando":
+                return EscenaJuego()
         if self.reglas.estado != "jugando":
             return self._escena_final()
 
         self._pasar_tiempo(dt)
+        if "reiniciar" in acciones:
+            self._pedir_confirmacion()
         self._cambiar_ladron(acciones)
         self._mover(acciones, dt)
         self._usar_punto(acciones, dt)
@@ -320,16 +327,22 @@ class EscenaJuego:
             return EscenaZoo(self.reglas.version)
         return EscenaDerrota(self.reglas.motivo)
 
-    def mostrar(self, mensaje):
+    def mostrar(self, mensaje, segundos=SEGUNDOS_MENSAJE):
         """Enseña un mensaje durante unos segundos."""
         self.mensaje = mensaje
-        self.tiempo_mensaje = SEGUNDOS_MENSAJE
+        self.tiempo_mensaje = segundos
+
+    def _pedir_confirmacion(self):
+        """Primera R: avisa y espera la segunda."""
+        self.espera_reinicio = SEGUNDOS_CONFIRMAR_REINICIO
+        self.mostrar("Pulsa R otra vez para reiniciar", SEGUNDOS_CONFIRMAR_REINICIO)
 
     def _pasar_tiempo(self, dt):
         """Descuenta los cronómetros de la escena."""
         self.t += dt
         self.gracia = max(0.0, self.gracia - dt)
         self.espera_gracia = max(0.0, self.espera_gracia - dt)
+        self.espera_reinicio = max(0.0, self.espera_reinicio - dt)
         self.tiempo_mensaje = max(0.0, self.tiempo_mensaje - dt)
         if self.tiempo_mensaje == 0:
             self.mensaje = ""
@@ -352,6 +365,9 @@ class EscenaJuego:
         """Pasa a controlar a otro ladrón."""
         self.activo = indice
         self._olvidar_intento()
+        # Ese aviso era del ladrón anterior
+        if self.mensaje == hud.MENSAJE_LISTO:
+            self.mensaje = ""
         if self.espera_gracia <= 0:
             self.gracia = SEGUNDOS_GRACIA
             self.espera_gracia = SEGUNDOS_ENTRE_GRACIAS
@@ -396,6 +412,15 @@ class EscenaJuego:
             return
 
         self.en_punto = True
+        # Si ya mintió aquí (o ya le creen los tres) el intento se ignora,
+        # sin castigo
+        salida_abierta = self.reglas.creencia >= len(config.SEGUNDOS_PARA_MENTIR)
+        if salida_abierta or punto in self.reglas.fuentes_usadas:
+            intenta = elegida or (usando and not self.soltar_usar)
+            if intenta and not salida_abierta:
+                self.mostrar(hud.MENSAJE_LISTO)
+            return
+
         if elegida and elegida != self.seleccion:
             # Cambiar de versión empieza la mentira de nuevo
             self.seleccion = elegida

@@ -6,6 +6,7 @@ import pygame
 import main
 import scenes
 from game import config, level, police
+from render import hud
 
 PASO = 1 / 60
 
@@ -135,6 +136,25 @@ class PruebaMentira(unittest.TestCase):
         correr(self.escena, scenes.SEGUNDOS_MENSAJE)
         self.assertEqual(self.escena.mensaje, "")
 
+    def test_repetir_en_un_punto_usado_no_castiga(self):
+        mentir(self.escena)
+        mentir(self.escena)
+        self.assertEqual(self.escena.reglas.creencia, 1)
+        self.assertEqual(self.escena.reglas.sospecha, 0)
+        self.assertEqual(self.escena.progreso, 0)
+        self.assertEqual(self.escena.mensaje, hud.MENSAJE_LISTO)
+        # Al cambiar de ladrón el aviso desaparece
+        pulsar(self.escena, "ladron_2")
+        self.assertEqual(self.escena.mensaje, "")
+
+    def test_con_creencia_3_no_se_miente_ni_hay_castigo(self):
+        self.escena.reglas.creencia = 3
+        self.escena.reglas.version = "lancha"
+        mentir(self.escena, "moto")
+        self.assertEqual(self.escena.reglas.creencia, 3)
+        self.assertEqual(self.escena.reglas.sospecha, 0)
+        self.assertEqual(self.escena.progreso, 0)
+
     def test_punto_de_otro(self):
         poner(self.escena, level.PUNTOS["computadora"])
         correr(self.escena, 4, {"usar"})
@@ -188,6 +208,30 @@ class PruebaCambioYPolicias(unittest.TestCase):
         correr(e, 0.6, {"usar"})
         self.assertEqual(e.reglas.creencia, 3)
         self.assertEqual(e.policias, [])
+
+
+class PruebaReiniciar(unittest.TestCase):
+
+    def setUp(self):
+        self.escena = scenes.EscenaJuego()
+        self.escena.policias = []
+
+    def test_una_sola_r_no_reinicia(self):
+        self.assertIs(pulsar(self.escena, "reiniciar"), self.escena)
+        self.assertEqual(self.escena.mensaje, "Pulsa R otra vez para reiniciar")
+
+    def test_dos_r_seguidas_reinician(self):
+        pulsar(self.escena, "reiniciar")
+        correr(self.escena, 1.5)
+        nueva = pulsar(self.escena, "reiniciar")
+        self.assertIsNot(nueva, self.escena)
+        self.assertIsInstance(nueva, scenes.EscenaJuego)
+
+    def test_la_segunda_r_tarde_no_reinicia(self):
+        pulsar(self.escena, "reiniciar")
+        correr(self.escena, scenes.SEGUNDOS_CONFIRMAR_REINICIO + 0.1)
+        self.assertEqual(self.escena.mensaje, "")
+        self.assertIs(pulsar(self.escena, "reiniciar"), self.escena)
 
 
 class PruebaPantallas(unittest.TestCase):

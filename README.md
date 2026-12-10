@@ -8,15 +8,15 @@ Está hecho en 2D con PyGame y PyOpenGL. Una partida dura como máximo 3 minutos
 
 ## La historia
 
-Es un juego con 3 personajes: Lucia, Jason y CJ (el hacker). La historia es el robo: esquivar a la policía y engañarla haciéndole creer que ya salimos del banco, como si fuéramos los rehenes. El final es una escena en un zoológico, viendo 1 tigre.
+Es un juego con 3 personajes: Lucia, Jason y CJ (el hacker). La historia es el robo: esquivar a la policía y engañarla haciéndole creer que ya salimos del banco, como si fuéramos los rehenes. El final es una escena en un zoológico, donde hay 1 tigre con todo el dinero.
 
 **Relación con el refrán:** si una persona dice que hay un tigre en la calle, nadie le cree; si lo dicen tres, la gente lo cree. En el juego el "tigre" es la huida falsa: la policía solo se la traga cuando la oye desde tres fuentes distintas y sin contradicciones. Al ganar, toda la ciudad persigue algo inventado y el único tigre de verdad está en el zoológico.
 
 ## Requerimientos
 
-- Python 3 (probado con 3.14; si `pip` no logra instalar `pygame`, usa Python 3.12 o 3.13)
+- Python 3 (probado con 3.14)
 - Una computadora con OpenGL
-- `pygame>=2.4`
+- `pygame>=2.4` con Python 3.13 o anterior; `pygame-ce>=2.5` con Python 3.14 o posterior, porque `pygame` no publica paquetes para esa versión (`requirements.txt` elige solo)
 - `PyOpenGL>=3.1.7`
 - `numpy>=1.21`
 
@@ -86,7 +86,7 @@ Al cambiar de ladrón tienes 1 segundo en el que no sube la sospecha por ser vis
 | `1` `2` `3` | Cambiar de ladrón |
 | `Z` `X` `C` | Elegir versión (lancha, moto, helicóptero) |
 | `E` (mantener) | Mentir |
-| `R` | Reiniciar la partida |
+| `R` | Reiniciar la partida (dos veces seguidas mientras juegas) |
 | `Esc` | Salir |
 
 ## Estructura del código
@@ -138,7 +138,7 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 71 pruebas: reglas, mapa y colisiones, ladrones, policías, matrices y flujo de pantallas. No abren ventana.
+Son 76 pruebas: reglas, mapa y colisiones, ladrones, policías, matrices y flujo de pantallas. No abren ventana.
 
 Las demos gráficas se ejecutan así, por ejemplo:
 

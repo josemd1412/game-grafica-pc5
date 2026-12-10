@@ -1,8 +1,8 @@
 """Escena final: el zoológico con un solo tigre.
 
 Todo se dibuja con rectángulos, círculos y triangle fan. Se pinta de atrás
-hacia adelante: cielo, suelo, jaula por dentro, tigre, barrotes, ladrones,
-titular y, al final, el velo oscuro del fundido.
+hacia adelante: cielo, suelo, jaula por dentro, tigre, dinero, barrotes,
+ladrones, titular y, al final, el velo oscuro del fundido.
 """
 import math
 import os
@@ -29,6 +29,9 @@ NARANJA_SOMBRA = (214, 104, 16)
 CREMA = (255, 236, 208)
 ROSA_NARIZ = (235, 110, 130)
 OJO = (250, 225, 70)
+BOLSA = (176, 132, 78)
+BILLETE = (110, 190, 110)
+VERDE_OSCURO = (28, 90, 48)
 
 HORIZONTE = 340
 
@@ -243,6 +246,36 @@ def _tigre(t):
     _cabeza(520, 270)
 
 
+def _bolsa(x, y, radio):
+    """Bolsa de dinero con centro en (x, y): cuello, cuerda, panza y signo $."""
+    # Boca de la bolsa: un triángulo con la punta hacia abajo
+    _triangulo((x - radio * 0.7, y - radio * 1.5), (x + radio * 0.7, y - radio * 1.5),
+               (x, y - radio * 0.5), BOLSA)
+    # Panza, con borde negro
+    draw.circulo(x, y, radio + 3, config.NEGRO)
+    draw.circulo(x, y, radio, BOLSA)
+    # Cuerda que la amarra
+    draw.rect(x - radio * 0.45, y - radio - 3, radio * 0.9, 6, config.NEGRO)
+    text.escribir("$", x, y + 2, int(radio * 1.7), VERDE_OSCURO, centrado=True)
+
+
+def _billete(x, y):
+    """Un billete tirado en el piso, con la esquina superior izquierda en (x, y)."""
+    draw.rect(x, y, 42, 22, VERDE_OSCURO)
+    draw.rect(x + 2, y + 2, 38, 18, BILLETE)
+    text.escribir("$", x + 21, y + 12, 22, VERDE_OSCURO, centrado=True)
+
+
+def _dinero():
+    """Todo el dinero se lo quedó el tigre: bolsas y billetes junto a sus patas."""
+    # Billetes sueltos por el piso
+    for x, y in ((476, 418), (620, 416), (645, 424), (800, 422), (360, 418)):
+        _billete(x, y)
+    # Bolsas a los dos lados, por debajo de la cara (x, y, radio)
+    for x, y, radio in ((397, 402, 29), (438, 422, 20), (826, 399, 31), (864, 421, 21)):
+        _bolsa(x, y, radio)
+
+
 def _ladrones():
     """Los tres ladrones de pie, fuera de la jaula, mirando al tigre."""
     for i, ladron in enumerate(config.LADRONES):
@@ -282,6 +315,7 @@ def dibujar_zoo(t, version):
     if t >= FIN_FUNDIDO:
         _jaula_fondo()
         _tigre(t)
+        _dinero()
         _jaula_frente()
         _ladrones()
 

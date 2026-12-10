@@ -1,3 +1,5 @@
-pygame>=2.4
+# pygame no publica paquetes para Python 3.14: ahí se usa pygame-ce
+pygame>=2.4; python_version < "3.14"
+pygame-ce>=2.5; python_version >= "3.14"
 PyOpenGL>=3.1.7
 numpy>=1.21

@@ -9,9 +9,11 @@ GRIS = (160, 150, 190)          # etiquetas y cosas apagadas
 CASILLERO = (55, 40, 95)        # fondo de barras y casillas vacías
 TIEMPO_URGENTE = 30             # segundos; desde aquí el reloj se pone rojo
 
-# Panel de avisos de abajo
+# Panel de avisos
 ANCHO_PANEL = 470
 MARGEN = 8
+# Sale en el panel cuando el ladrón está en su punto y ya mintió
+MENSAJE_LISTO = "Listo. Cambia de ladrón (1, 2, 3)"
 
 
 def dibujar_hud(reglas, ladron, mensaje="", en_punto=False, seleccion=None, progreso=0.0):
@@ -122,10 +124,15 @@ def _punto_del_activo(reglas, ladron):
 
 
 def _panel(reglas, ladron, mensaje, en_punto, seleccion, progreso):
-    """Avisos de abajo: mensaje temporal, opciones de mentira y aviso de salida."""
+    """Avisos: mensaje temporal, opciones de mentira y aviso de salida."""
     salida_abierta = reglas.creencia >= 3
     # Con la salida abierta ya no hay nada que mentir
-    mostrar_opciones = en_punto and not salida_abierta
+    en_su_punto = en_punto and not salida_abierta
+    # Si ya mintió aquí no se le ofrece mentir otra vez (sería un castigo)
+    listo = en_su_punto and ladron.fuente in reglas.fuentes_usadas
+    mostrar_opciones = en_su_punto and not listo
+    if listo and mensaje == MENSAJE_LISTO:
+        mensaje = ""            # para no escribirlo dos veces
 
     # Primero se calcula el alto según lo que haya que mostrar
     alto = 0
@@ -133,20 +140,21 @@ def _panel(reglas, ladron, mensaje, en_punto, seleccion, progreso):
         alto += 30
     if mostrar_opciones:
         alto += 90
+    if listo:
+        alto += 30
     if salida_abierta:
         alto += 30
     if alto == 0:
         return
     alto += 12
 
-    # Centrado; si el ladrón está abajo, se corre al lado contrario para no taparlo
-    y = config.ALTO - alto - MARGEN
+    # Centrado; si el ladrón está en la mitad de abajo, el panel va arriba
+    # (debajo de la barra) para no taparlo a él, al policía ni la salida
     x = (config.ANCHO - ANCHO_PANEL) / 2
-    if ladron.y > y - config.CASILLA:
-        if ladron.x > config.ANCHO / 2:
-            x = MARGEN
-        else:
-            x = config.ANCHO - ANCHO_PANEL - MARGEN
+    if ladron.y > config.ALTO / 2:
+        y = config.ALTO_HUD + MARGEN
+    else:
+        y = config.ALTO - alto - MARGEN
     centro = x + ANCHO_PANEL / 2
 
     draw.rect(x, y, ANCHO_PANEL, alto, config.NEGRO, 0.75)
@@ -170,6 +178,10 @@ def _panel(reglas, ladron, mensaje, en_punto, seleccion, progreso):
         draw.rect(x + 20, y + 65, (ANCHO_PANEL - 40) * parte, 16, ladron.color)
         _marco(x + 20, y + 65, ANCHO_PANEL - 40, 16, config.BLANCO, 1)
         y += 90
+
+    if listo:
+        escribir(MENSAJE_LISTO, centro, y + 15, 28, ladron.color, centrado=True)
+        y += 30
 
     if salida_abierta:
         escribir("¡La policía se fue! Lleva a los tres a la SALIDA", centro, y + 15, 26,
