@@ -56,14 +56,20 @@ INICIOS = {
     "cj": _centro(6, 3),
 }
 
-# 3 rutas de policía; cada una es una lista de (x, y) que se recorre en ciclo
+# 3 rutas de policía; cada una es una lista de (x, y) que se recorre en ciclo.
+# Cada ruta vigila un solo punto de mentira, así el jugador puede aprender su
+# ritmo: lo ven unos 2,7 s y luego quedan al menos 6 s libres para mentir.
+# Hay una prueba (tests/test_level.py) que revisa esos tiempos.
 RUTAS = [
-    # salón central: rodea el pilar
-    [_centro(11, 4), _centro(18, 4), _centro(18, 11), _centro(11, 11)],
-    # ala derecha: al subir mira hacia la puerta de las computadoras
-    [_centro(27, 12), _centro(23, 12), _centro(23, 8), _centro(27, 8)],
-    # calle: pasa al lado del vehículo
-    [_centro(11, 15), _centro(22, 15), _centro(22, 17), _centro(11, 17)],
+    # salón y oficina: baja por el salón y entra a la oficina mirando al teléfono
+    [_centro(12, 12), _centro(12, 6), _centro(12, 11), _centro(2, 11),
+     _centro(4, 12)],
+    # ala derecha: sube a la sala de computadoras y la cruza mirando a la computadora
+    [_centro(23, 12), _centro(23, 7), _centro(24, 7), _centro(24, 5),
+     _centro(22, 5), _centro(22, 3), _centro(27, 3), _centro(25, 5),
+     _centro(25, 7), _centro(23, 8)],
+    # calle: va y vuelve; de ida pasa por encima del punto del vehículo
+    [_centro(11, 18), _centro(20, 18), _centro(20, 15), _centro(11, 15)],
 ]
 
 SALIDA = _centro(2, 17)  # centro de la salida, en la calle

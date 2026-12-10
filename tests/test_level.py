@@ -3,7 +3,7 @@ import math
 import unittest
 from collections import deque
 
-from game import config, level
+from game import config, level, police
 
 R = config.RADIO_PERSONAJE
 L = config.CASILLA
@@ -127,6 +127,30 @@ class TestNivel(unittest.TestCase):
                     cerca = math.dist(pos, inicio) <= config.CONO_RADIO
                     self.assertFalse(cerca and level.hay_linea_de_vista(pos, inicio),
                                      (pos, inicio))
+
+    def test_puntos_vigilados_con_ventanas_libres(self):
+        # Balance: durante una partida entera, cada punto de mentira está
+        # vigilado a ratos (reto), pero entre una vigilancia y otra siempre
+        # quedan al menos 6 s libres (se puede ganar a la primera).
+        paso = 1 / 20
+        total = round(config.TIEMPO_PARTIDA / paso)
+        policias = police.crear_policias()
+        vistos = {fuente: 0 for fuente in level.PUNTOS}
+        libre = {fuente: 0 for fuente in level.PUNTOS}   # pasos seguidos sin ser visto
+        for _ in range(total):
+            for p in policias:
+                p.actualizar(paso)
+            for fuente, punto in level.PUNTOS.items():
+                if any(p.ve(*punto) for p in policias):
+                    # Acaba de terminar una ventana libre: tiene que haber sido larga
+                    if libre[fuente] > 0:
+                        self.assertGreaterEqual(libre[fuente] * paso, 6.0, fuente)
+                    libre[fuente] = 0
+                    vistos[fuente] += 1
+                else:
+                    libre[fuente] += 1
+        for fuente, veces in vistos.items():
+            self.assertTrue(0.15 <= veces / total <= 0.35, (fuente, veces / total))
 
 
 if __name__ == "__main__":
