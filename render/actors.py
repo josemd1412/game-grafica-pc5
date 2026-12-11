@@ -488,7 +488,7 @@ def _ladron_cubos(estado, t, color):
     glPopMatrix()
 
 
-def dibujar_ladron(nombre, estado, t, x, z, yaw, color):
+def dibujar_ladron(nombre, estado, t, x, z, yaw, color, y=0.0):
     """En el mundo (cámara ya aplicada). nombre: "jason" | "lucia" | "cj";
     estado: "quieto" | "caminar" | "apuntar". Pies en (x, 0, z), mirando a yaw
     (0 = +x, 90 = +z). color: el del ladrón (aro a sus pies y figura de respaldo).
@@ -496,7 +496,8 @@ def dibujar_ladron(nombre, estado, t, x, z, yaw, color):
     <nombre>.obj con un rebote al caminar; si tampoco está, una figura de cubos."""
     glPushMatrix()
     glTranslatef(x, 0, z)
-    _piso_ladron(color, t)
+    _piso_ladron(color, t)                 # sombra y aro se quedan en el suelo
+    glTranslatef(0, y, 0)                  # y: altura del salto
     glRotatef(-yaw, 0, 1, 0)               # el modelo mira a +x
     datos = _modelos_ladron(nombre)
     if datos:

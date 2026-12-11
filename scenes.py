@@ -135,13 +135,14 @@ class EscenaInstrucciones:
             y += 36
 
         # Controles en dos columnas
-        draw.rect(60, 345, config.ANCHO - 120, 190, PANEL)
+        draw.rect(60, 345, config.ANCHO - 120, 212, PANEL)
         text.escribir("CONTROLES", 85, 357, 30, config.ROSA)
         controles = [
             ("Mouse", "mirar"),
             ("W A S D", "moverse"),
             ("Clic izquierdo", "disparar"),
-            ("Clic derecho", "apuntar (acerca la cámara)"),
+            ("Clic derecho", "apuntar"),
+            ("Espacio", "saltar"),
             ("E", "tomar el diamante"),
             ("Flechas", "moverse y girar"),
             ("R / Esc dos veces", "reiniciar / salir"),
@@ -227,6 +228,9 @@ class EscenaJuego:
         # Se apunta con el clic derecho y, un momento, justo después de disparar
         self.apuntando = "apuntar" in acciones or self.retroceso > 0
         self._mirar_y_moverse(acciones, dt)
+        if "saltar" in acciones:
+            self.jugador.saltar()
+        self.jugador.actualizar_salto(dt)
         if "disparar" in acciones:
             self._disparar()
         self._botin_y_salida(acciones)
@@ -359,8 +363,10 @@ class EscenaJuego:
             else:
                 estado = "quieto"
             j = self.jugador
+            if not j.en_el_suelo() and estado != "apuntar":
+                estado = "quieto"          # en el aire no mueve las piernas
             actors.dibujar_ladron(ladron["nombre"], estado, self.t, j.x, j.z, j.yaw,
-                                  ladron["color"])
+                                  ladron["color"], j.y)
 
         canvas.modo_2d()
         j = self.jugador

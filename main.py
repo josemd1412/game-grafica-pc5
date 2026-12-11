@@ -31,6 +31,7 @@ PULSADAS = {
     pygame.K_r: "reiniciar",
     pygame.K_ESCAPE: "salir",
     pygame.K_m: "musica",
+    pygame.K_SPACE: "saltar",
 }
 
 

@@ -68,5 +68,25 @@ class TestJugador(unittest.TestCase):
         self.assertLess(j.pitch, 0)
 
 
+    def test_salto_sube_y_aterriza(self):
+        j = Jugador(*level.INICIO)
+        j.saltar()
+        alturas = []
+        for _ in range(120):
+            j.actualizar_salto(1 / 60)
+            alturas.append(j.y)
+        self.assertGreater(max(alturas), 0.7)
+        self.assertEqual(j.y, 0.0)
+        self.assertTrue(j.en_el_suelo())
+
+    def test_no_hay_doble_salto(self):
+        j = Jugador(*level.INICIO)
+        j.saltar()
+        j.actualizar_salto(0.1)
+        vy = j.vy
+        j.saltar()
+        self.assertEqual(j.vy, vy)
+
+
 if __name__ == "__main__":
     unittest.main()

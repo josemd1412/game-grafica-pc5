@@ -89,6 +89,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | `Enter` | Avanzar en el título y las instrucciones; jugar otra vez en las pantallas finales |
 | `R` | Reiniciar. En plena partida hay que pulsarla **dos veces** en menos de 2 segundos (está junto a la `E`); en las pantallas finales basta una |
 | `Esc` | Salir del juego (en plena partida, dos veces en menos de 2 s) |
+| `Espacio` | Saltar (unos 0,9 m; no hay doble salto) |
 | `M` | Silenciar o volver a poner la música |
 
 ## Estructura del código
@@ -155,7 +156,7 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 100 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
+Son 102 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
 ## Sprites y modelos
 

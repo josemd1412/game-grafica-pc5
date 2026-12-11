@@ -77,3 +77,7 @@ TIGRE_SEGUNDOS_ENTRE_ZARPAZOS = 1.2
 TIGRE_RADIO = 0.6              # para el disparo: cilindro del cuerpo
 TIGRE_ALTURA = 1.65             # generoso: un disparo recto desde el hombro (1.55 m) le da
 TIGRE_ALTURA_CABEZA = 1.3
+
+# Salto (barra espaciadora)
+SALTO_VELOCIDAD = 5.0          # m/s hacia arriba al despegar
+GRAVEDAD = 14.0                # m/s²: sube unos 0,9 m y vuelve al suelo en ~0,7 s

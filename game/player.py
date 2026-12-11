@@ -5,7 +5,8 @@ from game import config, level
 
 
 class Jugador:
-    """x, z (metros), yaw, pitch (grados; pitch positivo = mirar arriba)."""
+    """x, z (metros), yaw, pitch (grados; pitch positivo = mirar arriba).
+    y: altura de los pies sobre el suelo (0 en el piso); vy: velocidad vertical al saltar."""
 
     def __init__(self, x=None, z=None, yaw=None):
         # Sin datos, aparece en el inicio del escenario ACTUAL (banco o zoológico).
@@ -14,6 +15,26 @@ class Jugador:
         self.z = level.INICIO[1] if z is None else z
         self.yaw = level.YAW_INICIO if yaw is None else yaw
         self.pitch = 0.0
+        self.y = 0.0
+        self.vy = 0.0
+
+    def en_el_suelo(self):
+        return self.y == 0.0
+
+    def saltar(self):
+        """Solo se puede saltar con los pies en el suelo (no hay doble salto)."""
+        if self.en_el_suelo():
+            self.vy = config.SALTO_VELOCIDAD
+
+    def actualizar_salto(self, dt):
+        """Movimiento vertical con gravedad (tiro vertical: v = v0 - g·t)."""
+        if self.en_el_suelo() and self.vy <= 0:
+            return
+        self.vy -= config.GRAVEDAD * dt
+        self.y += self.vy * dt
+        if self.y <= 0.0:          # aterriza
+            self.y = 0.0
+            self.vy = 0.0
 
     def mirar(self, dx_raton, dy_raton):
         """Mouse a la derecha (dx>0) aumenta yaw; hacia abajo (dy>0) baja pitch.

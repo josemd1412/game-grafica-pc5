@@ -47,7 +47,7 @@ def rayo_desde_camara(jugador, apuntando):
             break
     libre = min(lado, libre)
     return (jugador.x + derecha_x * libre,
-            config.ALTURA_PIVOTE,
+            config.ALTURA_PIVOTE + getattr(jugador, "y", 0.0),   # sube al saltar
             jugador.z + derecha_z * libre)
 
 
