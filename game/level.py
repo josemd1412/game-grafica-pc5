@@ -1,132 +1,84 @@
-"""Mapa, paredes y colisiones. No importa pygame ni OpenGL.
+"""Mapa, paredes, colisiones y línea de vista. No importa pygame ni OpenGL.
 
-MAPA: FILAS cadenas de COLUMNAS caracteres.
+MAPA: cada carácter es una casilla de config.CASILLA metros.
     '#' pared      '.' piso del banco      ',' calle
-Las 2 primeras filas son pared porque la barra de estado las tapa.
-Todas las posiciones son (x, y) en píxeles, con (0, 0) arriba a la izquierda.
+La columna es el eje x y la fila es el eje z.
 """
 import math
 
 from game import config
 
-# Banco: bóveda (arriba izquierda, inicio), sala de computadoras (arriba derecha),
-# oficina con el teléfono (abajo izquierda) y un salón central con pilares.
-# Debajo del muro de la fila 14 está la calle, con la salida a la izquierda.
 MAPA = [
-    "##############################",  # 0  (bajo la barra de estado)
-    "##############################",  # 1  (bajo la barra de estado)
-    "#.......#............#.......#",  # 2  bóveda | salón | computadoras
-    "#.......#............#.......#",  # 3
-    "#.......#............#.......#",  # 4
-    "#.......#............#.......#",  # 5
-    "####..###............###..####",  # 6  puertas de bóveda y computadoras
-    "#............####............#",  # 7  pasillo y pilar central
-    "#............####............#",  # 8
-    "#########....####....#...##..#",  # 9  techo de la oficina
-    "#.......#............#...##..#",  # 10
-    "#....................#...##..#",  # 11 puerta de la oficina
-    "#............................#",  # 12
-    "#.......#....................#",  # 13
-    "###..#####..#######..#########",  # 14 puertas a la calle
-    "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",  # 15
-    "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",  # 16
-    "#,,,,,,##,,,,,,,,,,,,,,,,##,,#",  # 17 coches estacionados (sirven de escondite)
-    "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",  # 18
-    "##############################",  # 19
+    "###############",  # 0
+    "#...#.....#...#",  # 1  bóveda al centro
+    "#...#.....#...#",  # 2
+    "#...#.....#...#",  # 3
+    "#...###.###...#",  # 4  puerta de la bóveda
+    "#.............#",  # 5
+    "#..##.....##..#",  # 6  columnas
+    "#..##.....##..#",  # 7
+    "#.............#",  # 8  salón
+    "#.....###.....#",  # 9
+    "#.............#",  # 10
+    "#..#.......#..#",  # 11
+    "#.............#",  # 12 entrada: aquí empiezas
+    "####..###..####",  # 13 puertas a la calle
+    "#,,,,,,,,,,,,,#",  # 14
+    "#,,,##,,,,,,,,#",  # 15
+    "#,,,,,,,,##,,,#",  # 16
+    "#,,,,,,,,,,,,,#",  # 17 furgoneta a la derecha
+    "#,,,,,,,,,,,,,#",  # 18
+    "###############",  # 19
+]
+COLUMNAS = len(MAPA[0])
+FILAS = len(MAPA)
+ANCHO = COLUMNAS * config.CASILLA    # metros en x
+FONDO = FILAS * config.CASILLA       # metros en z
+
+
+def centro(columna, fila):
+    """Centro de una casilla en metros."""
+    return ((columna + 0.5) * config.CASILLA, (fila + 0.5) * config.CASILLA)
+
+
+INICIO = centro(7, 12)       # donde entra cada ladrón
+YAW_INICIO = -90.0           # mirando hacia la bóveda
+BOTIN = centro(7, 1)         # el dinero
+SALIDA = centro(12, 17)      # la furgoneta
+RUTAS = [                    # una patrulla por policía, se recorre en ciclo
+    [centro(2, 8), centro(12, 8)],
+    [centro(11, 5), centro(3, 5)],
+    [centro(2, 14), centro(12, 14)],
 ]
 
 
-def _centro(columna, fila):
-    """Centro en píxeles de una casilla."""
-    mitad = config.CASILLA // 2
-    return (columna * config.CASILLA + mitad, fila * config.CASILLA + mitad)
-
-
-# fuente -> (x, y): "telefono", "vehiculo", "computadora"
-PUNTOS = {
-    "telefono": _centro(2, 11),      # en la oficina
-    "vehiculo": _centro(16, 18),     # en la calle, junto a la patrulla
-    "computadora": _centro(27, 3),   # al fondo del banco
-}
-
-# nombre del ladrón -> (x, y). Los tres empiezan escondidos en la bóveda.
-INICIOS = {
-    "jason": _centro(2, 3),
-    "lucia": _centro(4, 3),
-    "cj": _centro(6, 3),
-}
-
-# 3 rutas de policía; cada una es una lista de (x, y) que se recorre en ciclo.
-# Cada ruta vigila un solo punto de mentira, así el jugador puede aprender su
-# ritmo: lo ven unos 2,7 s y luego quedan al menos 6 s libres para mentir.
-# Hay una prueba (tests/test_level.py) que revisa esos tiempos.
-RUTAS = [
-    # salón y oficina: baja por el salón y entra a la oficina mirando al teléfono
-    [_centro(12, 12), _centro(12, 6), _centro(12, 11), _centro(2, 11),
-     _centro(4, 12)],
-    # ala derecha: sube a la sala de computadoras y la cruza mirando a la computadora
-    [_centro(23, 12), _centro(23, 7), _centro(24, 7), _centro(24, 5),
-     _centro(22, 5), _centro(22, 3), _centro(27, 3), _centro(25, 5),
-     _centro(25, 7), _centro(23, 8)],
-    # calle: va y vuelve; de ida pasa por encima del punto del vehículo
-    [_centro(11, 18), _centro(20, 18), _centro(20, 15), _centro(11, 15)],
-]
-
-SALIDA = _centro(2, 17)  # centro de la salida, en la calle
-
-# luces de patrulla, en la calle
-SIRENAS = [_centro(10, 18), _centro(21, 18)]
-
-ALCANCE_PUNTO = 32    # distancia máxima para usar un punto de mentira
-ALCANCE_SALIDA = 32   # distancia máxima para contar como "en la salida"
-PASO_VISTA = 4        # separación entre muestras de la línea de vista
-
-
-def es_pared(x, y):
-    """True si el píxel (x, y) cae en una pared o fuera del mapa."""
-    columna = int(x // config.CASILLA)
-    fila = int(y // config.CASILLA)
-    if not (0 <= columna < config.COLUMNAS and 0 <= fila < config.FILAS):
+def es_pared(x, z):
+    """True si el punto cae en una pared o fuera del mapa."""
+    columna = math.floor(x / config.CASILLA)
+    fila = math.floor(z / config.CASILLA)
+    if not (0 <= columna < COLUMNAS and 0 <= fila < FILAS):
         return True
     return MAPA[fila][columna] == "#"
 
 
-def choca(x, y, radio):
-    """True si un círculo de ese radio con centro en (x, y) toca una pared."""
-    lado = config.CASILLA
-    # Solo se revisan las casillas que cubre el cuadrado que rodea al círculo.
-    for fila in range(int((y - radio) // lado), int((y + radio) // lado) + 1):
-        for columna in range(int((x - radio) // lado), int((x + radio) // lado) + 1):
-            if not es_pared(columna * lado, fila * lado):
-                continue
-            # Punto de la casilla más cercano al centro del círculo
-            cx = min(max(x, columna * lado), (columna + 1) * lado)
-            cy = min(max(y, fila * lado), (fila + 1) * lado)
-            if math.hypot(x - cx, y - cy) < radio:
-                return True
-    return False
-
-
-def punto_en(x, y):
-    """Devuelve la fuente cuyo punto de mentira está al alcance, o None."""
-    for fuente, (px, py) in PUNTOS.items():
-        if math.hypot(x - px, y - py) <= ALCANCE_PUNTO:
-            return fuente
-    return None
-
-
-def en_salida(x, y):
-    """True si (x, y) está sobre la salida."""
-    return math.hypot(x - SALIDA[0], y - SALIDA[1]) <= ALCANCE_SALIDA
+def choca(x, z, radio):
+    """True si un círculo de ese radio toca una pared."""
+    # Como el radio es menor que una casilla, basta mirar centro, lados y esquinas
+    return any(es_pared(x + dx, z + dz)
+               for dx in (-radio, 0, radio) for dz in (-radio, 0, radio))
 
 
 def hay_linea_de_vista(origen, destino):
-    """True si no hay ninguna pared entre los dos puntos."""
-    x0, y0 = origen
-    x1, y1 = destino
-    pasos = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0) / PASO_VISTA))
-    for i in range(pasos + 1):
-        t = i / pasos
-        if es_pared(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t):
-            return False
-    return True
+    """True si no hay pared entre dos puntos (x, z)."""
+    dx, dz = destino[0] - origen[0], destino[1] - origen[1]
+    pasos = max(1, int(math.hypot(dx, dz) / 0.1))
+    return not any(es_pared(origen[0] + dx * i / pasos, origen[1] + dz * i / pasos)
+                   for i in range(pasos + 1))
+
+
+def cerca_botin(x, z):
+    return math.hypot(x - BOTIN[0], z - BOTIN[1]) <= 2.0
+
+
+def en_salida(x, z):
+    return math.hypot(x - SALIDA[0], z - SALIDA[1]) <= 2.0
