@@ -46,7 +46,7 @@ YAW_INICIO = -90.0           # mirando hacia la bóveda
 BOTIN = centro(7, 1)         # el dinero
 SALIDA = centro(12, 17)      # la furgoneta
 RUTAS = [                    # una patrulla por policía, se recorre en ciclo
-    [centro(2, 8), centro(12, 8)],
+    [centro(5, 8), centro(9, 8)],      # centro del salón, tapado desde la entrada por la pared de la fila 9
     [centro(11, 5), centro(3, 5)],
     [centro(2, 14), centro(12, 14)],
 ]
