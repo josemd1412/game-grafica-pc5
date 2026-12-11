@@ -1,14 +1,226 @@
-"""Policías 3D hechos con cubos y la pistola en primera persona.
+"""Policías 3D y pistola en primera persona, con modelos OBJ (assets/modelos/).
 
-Modelado jerárquico: cada parte (pierna, brazo, cabeza...) es un cubo escalado que se
-coloca con glTranslatef / glRotatef dentro de glPushMatrix / glPopMatrix, de modo que
-las partes heredan la posición y el giro del cuerpo.
+- Policía: animación por cuadros. Cada pose (caminar_00..07, apuntar_00, disparar_00..02,
+  morir_00..07) es una malla con su display list; animar = elegir qué lista llamar.
+- Pistola: arma.obj fija a la cámara, con mano y manga de cubos.
+- Iluminación fija de OpenGL (GL_LIGHTING): el shader de lights.py usa gl_Normal tal cual
+  (sirve para el mundo, que no se gira), pero los policías sí se giran. La luz fija de
+  OpenGL transforma cada normal con la MODELVIEW, así que funciona con modelos rotados.
+
+Si falta algún archivo se dibujan las figuras de cubos de antes (modelado jerárquico:
+cada parte es un cubo colocado con glTranslatef / glRotatef dentro de glPushMatrix).
 """
 import math
+import os
 
 from OpenGL.GL import *
 
 from game import config
+from game.police import DURACION_DESTELLO
+from render import mesh
+
+_CARPETA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "assets", "modelos")
+
+# Animación del policía
+_ALTO_MODELO = 1.9                                 # alto del OBJ en metros
+_ESCALA = config.ALTURA_POLICIA / _ALTO_MODELO     # para que coincida con su caja de impacto
+_ZANCADA = 1.4             # metros que avanza en un ciclo completo de caminar (8 cuadros)
+_DURACION_MORIR = 0.8      # segundos que dura la caída
+_SEGUNDOS_CUERPO = 3.0     # luego el cuerpo deja de dibujarse
+_BOCA_POLICIA = (0.90, 1.54, 0.153)   # punta de su pistola, en coordenadas del modelo
+
+# Pistola en primera persona
+_BOCA_ARMA = (0.29, 0.111, 0.003)     # punta del cañón de arma.obj
+
+# Luz de atardecer (la misma dirección y colores que el shader de lights.py)
+_SOL_DIR = (0.6, 0.55, 0.35, 0.0)     # w = 0: luz direccional (como el sol)
+_SOL_COLOR = (1.0, 0.62, 0.45, 1.0)
+_AMBIENTE = (0.40, 0.33, 0.55, 1.0)   # morado neón que llega de todas partes
+_NIEBLA = (0.17, 0.09, 0.30, 1.0)
+
+# Modelos cargados la primera vez que se dibujan (la ventana ya está abierta).
+# None = aún no se intentó; {} = faltan y se usan cubos.
+_policia = None    # {"caminar": [Malla...], "apuntar": [...], "disparar": [...], "morir": [...]}
+_arma = None       # Malla o False
+
+
+def _modelos_policia():
+    global _policia
+    if _policia is None:
+        _policia = {}
+        try:
+            carpeta = os.path.join(_CARPETA, "policia")
+            anim = {n: mesh.cargar_animacion(carpeta, n)
+                    for n in ("caminar", "apuntar", "disparar", "morir")}
+            if all(anim.values()):
+                _policia = anim
+        except Exception as error:     # archivo roto: seguimos con cubos
+            print("No se pudo cargar el policía:", error)
+    return _policia
+
+
+def _modelo_arma():
+    global _arma
+    if _arma is None:
+        _arma = False
+        ruta = os.path.join(_CARPETA, "arma", "arma.obj")
+        if os.path.exists(ruta):
+            try:
+                _arma = mesh.cargar(ruta)
+            except Exception as error:
+                print("No se pudo cargar el arma:", error)
+    return _arma
+
+
+# ---------------------------------------------------------------- iluminación fija
+
+def _encender_luz(ambiente=_AMBIENTE):
+    """Luz fija de OpenGL (tema del curso). Llamar con la cámara ya aplicada:
+    glLightfv(GL_POSITION) multiplica la dirección por la MODELVIEW actual, así que
+    la luz queda fija en el mundo y no se mueve con la cámara."""
+    glEnable(GL_LIGHTING)
+    glEnable(GL_LIGHT0)
+    glLightfv(GL_LIGHT0, GL_POSITION, _SOL_DIR)
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, _SOL_COLOR)
+    glLightfv(GL_LIGHT0, GL_SPECULAR, (0, 0, 0, 1))
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambiente)
+    glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE)  # caras vistas por detrás, también iluminadas
+    # El color de glColor hace de material (ambiente y difuso)
+    glEnable(GL_COLOR_MATERIAL)
+    glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
+    # Escalamos el modelo: GL_NORMALIZE vuelve a dejar las normales de largo 1
+    glEnable(GL_NORMALIZE)
+
+
+def _apagar_luz():
+    glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE)
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (0.2, 0.2, 0.2, 1.0))   # valor por defecto
+    glDisable(GL_NORMALIZE)
+    glDisable(GL_COLOR_MATERIAL)
+    glDisable(GL_LIGHT0)
+    glDisable(GL_LIGHTING)
+
+
+def _encender_niebla():
+    """Niebla fija de OpenGL, igual a la del shader: lo lejano se funde con el morado."""
+    glEnable(GL_FOG)
+    glFogi(GL_FOG_MODE, GL_EXP)
+    glFogf(GL_FOG_DENSITY, 0.018)
+    glFogfv(GL_FOG_COLOR, _NIEBLA)
+
+
+# ---------------------------------------------------------------- policía con modelo
+
+def _cuadro_policia(anim, policia, t):
+    """Elige la malla (cuadro de animación) según el estado del policía."""
+    if not policia.vivo:
+        cuadros = anim["morir"]
+        i = int(policia.tiempo_caido / _DURACION_MORIR * len(cuadros))
+        return cuadros[min(i, len(cuadros) - 1)]           # se queda en el último
+    if policia.destello > 0:
+        cuadros = anim["disparar"]
+        avance = 1 - policia.destello / DURACION_DESTELLO  # 0 al disparar, 1 al terminar
+        return cuadros[min(int(avance * len(cuadros)), len(cuadros) - 1)]
+    if policia.alerta:
+        return anim["apuntar"][0]
+    # Caminar: el ciclo avanza al ritmo de la velocidad (metros recorridos / zancada).
+    # El desfase según el inicio de la ruta evita que los tres pisen a la vez.
+    cuadros = anim["caminar"]
+    desfase = policia.ruta[0][0] * 0.37 + policia.ruta[0][1] * 0.21
+    ciclo = t * config.VELOCIDAD_POLICIA / _ZANCADA + desfase
+    return cuadros[int(ciclo * len(cuadros)) % len(cuadros)]
+
+
+def _policia_modelo(anim, policia, t):
+    glPushMatrix()
+    glTranslatef(policia.x, 0, policia.z)
+    glRotatef(-policia.yaw, 0, 1, 0)       # yaw 0 = +x, 90 = +z
+
+    glPushMatrix()
+    glScalef(_ESCALA, _ESCALA, _ESCALA)
+    _encender_luz()
+    _encender_niebla()
+    _cuadro_policia(anim, policia, t).dibujar()
+    glDisable(GL_FOG)
+    _apagar_luz()
+
+    # Fogonazo (sin luz: brilla por sí mismo)
+    if policia.vivo and policia.destello > 0:
+        glTranslatef(*_BOCA_POLICIA)
+        _parte((0.05, 0, 0), (0.18, 0.18, 0.18), _AMARILLO)
+        _parte((0.1, 0, 0), (0.08, 0.08, 0.32), _DORADO)
+    glPopMatrix()
+
+    if policia.vivo and policia.alerta:
+        _exclamacion(t)
+    glPopMatrix()
+    glColor3f(1, 1, 1)
+
+
+def dibujar_policia(policia, t):
+    """En el mundo (cámara ya aplicada). Pies en (policia.x, 0, policia.z), mirando a
+    policia.yaw; altura config.ALTURA_POLICIA. Camina si vive y no está en alerta;
+    apunta en alerta; anima el disparo si policia.destello > 0; si no vive, cae según
+    policia.tiempo_caido y a los 3 s deja de dibujarse."""
+    if not policia.vivo and policia.tiempo_caido >= _SEGUNDOS_CUERPO:
+        return
+    anim = _modelos_policia()
+    if anim:
+        _policia_modelo(anim, policia, t)
+    else:
+        _policia_cubos(policia, t)
+
+
+# ---------------------------------------------------------------- pistola con modelo
+
+def _pistola_modelo(arma, retroceso, color, caminando_t):
+    # El sol se coloca con la cámara del mundo todavía puesta: así la pistola recibe
+    # la misma luz que el resto (si miras al sol, la ves iluminada de frente).
+    _encender_luz((0.55, 0.47, 0.70, 1.0))
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()                       # coordenadas del ojo: la cámara mira hacia -z
+
+    # Abajo a la derecha, balanceo al caminar y retroceso (va atrás y sube)
+    glTranslatef(0.17 + 0.01 * math.sin(caminando_t),
+                 -0.19 + 0.008 * abs(math.sin(caminando_t)) + 0.015 * retroceso,
+                 -0.42 + 0.06 * retroceso)
+    # arma.obj tiene el cañón hacia +x: girar 90 lo lleva a -z; unos grados más lo
+    # inclinan hacia el centro de la pantalla
+    glRotatef(104, 0, 1, 0)
+    glRotatef(4, 1, 0, 0)
+    glRotatef(18 * retroceso, 0, 0, 1)     # el cañón se levanta, girando en la empuñadura
+
+    arma.dibujar()
+
+    # Mano y manga (cubos con su sombreado propio, sin luz)
+    _apagar_luz()
+    _parte((-0.008, 0.02, 0), (0.06, 0.07, 0.07), _PIEL, 10)          # mano en la empuñadura
+    _parte((-0.12, -0.075, 0.0), (0.085, 0.085, 0.2), color, 30)      # manga
+    if retroceso > 0.6:                                                # fogonazo
+        glTranslatef(*_BOCA_ARMA)
+        _parte((0.02, 0, 0), (0.06, 0.06, 0.06), _AMARILLO)
+        _parte((0.04, 0, 0), (0.025, 0.025, 0.11), _DORADO)
+
+    glPopMatrix()
+
+
+def dibujar_pistola(retroceso, color, caminando_t=0.0):
+    """La pistola y la mano abajo a la derecha, fija a la cámara. Llamar después de
+    dibujar el mundo; limpia la profundidad y usa su propia MODELVIEW (la restaura).
+    retroceso: 0 a 1 (1 = acaba de disparar, con fogonazo). color: de la manga del ladrón."""
+    glClear(GL_DEPTH_BUFFER_BIT)           # el arma nunca se mete en las paredes
+    arma = _modelo_arma()
+    if arma:
+        _pistola_modelo(arma, retroceso, color, caminando_t)
+    else:
+        _pistola_cubos(retroceso, color, caminando_t)
+    glColor3f(1, 1, 1)
+
+
+# ---------------------------------------------------------------- figuras de cubos (respaldo)
 
 # Brillo de cada cara según su orientación (da volumen sin luces ni texturas)
 _ARRIBA, _FRENTE, _LADO, _ABAJO = 1.0, 0.85, 0.7, 0.5
@@ -87,14 +299,8 @@ def _exclamacion(t):
     glPopMatrix()
 
 
-def dibujar_policia(policia, t):
-    """En el mundo (cámara ya aplicada). Pies en (policia.x, 0, policia.z), mirando a
-    policia.yaw; altura config.ALTURA_POLICIA, cabeza desde config.ALTURA_CABEZA.
-    Camina si vive y no está en alerta; fogonazo si policia.destello > 0;
-    si no vive, cae según policia.tiempo_caido y a los 2 s deja de dibujarse."""
-    if not policia.vivo and policia.tiempo_caido >= 2.0:
-        return
-
+def _policia_cubos(policia, t):
+    """Respaldo si faltan los modelos: el policía hecho con cubos."""
     glPushMatrix()
     glTranslatef(policia.x, 0, policia.z)
     glRotatef(-policia.yaw, 0, 1, 0)       # yaw 0 = +x, 90 = +z
@@ -142,11 +348,8 @@ def dibujar_policia(policia, t):
     glColor3f(1, 1, 1)
 
 
-def dibujar_pistola(retroceso, color, caminando_t=0.0):
-    """La pistola y la mano abajo a la derecha, fija a la cámara. Llamar después de
-    dibujar el mundo; limpia la profundidad y usa su propia MODELVIEW (la restaura).
-    retroceso: 0 a 1 (1 = acaba de disparar, con fogonazo). color: de la manga del ladrón."""
-    glClear(GL_DEPTH_BUFFER_BIT)           # el arma nunca se mete en las paredes
+def _pistola_cubos(retroceso, color, caminando_t):
+    """Respaldo si falta arma.obj: la pistola hecha con cubos."""
     glMatrixMode(GL_MODELVIEW)
     glPushMatrix()
     glLoadIdentity()                       # la cámara mira hacia -z
@@ -169,4 +372,3 @@ def dibujar_pistola(retroceso, color, caminando_t=0.0):
         _parte((0.2, 0.0, 0), (0.025, 0.025, 0.1), _DORADO)
 
     glPopMatrix()
-    glColor3f(1, 1, 1)
