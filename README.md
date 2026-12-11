@@ -6,9 +6,9 @@ Es un juego de disparos en 3D y en primera persona, hecho con PyGame y PyOpenGL.
 
 ## La historia y el refrán
 
-Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y tienen que llegar a la furgoneta con el dinero.
+Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y tienen que llegar a la furgoneta con el diamante.
 
-El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar, tres testigos solo vieron las máscaras y juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al dinero, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
+El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar, tres testigos solo vieron las máscaras y juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al diamante, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
 
 ## Requisitos
 
@@ -48,7 +48,7 @@ Si PowerShell no deja activar el entorno, usa CMD.
 
 1. Pulsa `Enter` en el título y otra vez en las instrucciones.
 2. Empiezas en la entrada del banco. Rodea la pared que tienes enfrente, cruza el salón y entra a la **bóveda** por el aro de neón.
-3. Junto al dinero aparece "E: tomar el dinero". Pulsa `E`: suena la alarma y las luces de sirena se encienden.
+3. Junto al diamante aparece "E: tomar el diamante". Pulsa `E`: suena la alarma y las luces de sirena se encienden.
 4. Sal a la calle por una de las puertas de abajo y llega a la **furgoneta** (tiene un rayo turquesa que se ve desde lejos).
 
 El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arriba a la derecha).
@@ -67,9 +67,9 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | Tiempo | 3 minutos |
 
 - Un policía que te ve se detiene, te apunta y muestra un **"!"** rojo; en el minimapa su punto pasa de azul a rojo. Si le das al cuerpo y no cae, se gira hacia ti.
-- Cuando un ladrón cae, entra el siguiente por la puerta del banco con vida y balas llenas, y nadie le acierta durante 2 segundos. El dinero se conserva y los policías derribados no vuelven.
+- Cuando un ladrón cae, entra el siguiente por la puerta del banco con vida y balas llenas, y nadie le acierta durante 2 segundos. El diamante se conserva y los policías derribados no vuelven.
 - Sin balas todavía puedes escapar corriendo. No hace falta derribar a nadie.
-- **Ganas** si llegas a la furgoneta con el dinero.
+- **Ganas** si llegas a la furgoneta con el diamante.
 - **Pierdes** si caen los tres ladrones o se acaba el tiempo.
 
 ### Controles
@@ -81,7 +81,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | Flecha arriba / abajo | Avanzar / retroceder |
 | Flecha izquierda / derecha | Girar (por si el mouse no funciona) |
 | Clic izquierdo | Disparar |
-| `E` | Tomar el dinero |
+| `E` | Tomar el diamante |
 | `Enter` | Avanzar en el título y las instrucciones; jugar otra vez en las pantallas finales |
 | `R` | Reiniciar. En plena partida hay que pulsarla **dos veces** en menos de 2 segundos (está junto a la `E`); en las pantallas finales basta una |
 | `Esc` | Salir del juego (en plena partida, dos veces en menos de 2 s) |
@@ -102,17 +102,19 @@ game/              lógica: no importa pygame ni OpenGL
 render/            dibujo: solo lee el estado
   canvas.py        ventana; modo 3D (perspectiva) y modo 2D (HUD y menús)
   camera.py        cámara en primera persona con gluLookAt
-  world.py         banco, calle, cielo, dinero y furgoneta; texturas generadas
+  world.py         banco, calle, cielo, diamante y furgoneta; texturas generadas
   lights.py        shader GLSL: luz de Lambert, sirena y niebla
-  actors.py        policías hechos con cubos (modelado jerárquico) y la pistola
+  actors.py        policías animados y revólver (modelos OBJ; cubos de respaldo)
+  mesh.py          cargador de mallas OBJ con texturas
   hud.py           mira, balas, vida, tiempo, objetivo y minimapa
   zoo.py           escena final del zoológico
   draw.py          formas 2D: rectángulos, círculos y sprites
   text.py          texto como textura
   textures.py      imagen a textura OpenGL
 assets/sprites/    imágenes de los personajes (PNG)
+assets/modelos/    modelos 3D en OBJ: policía (cuadros de animación), arma, diamante, tigre y ladrones
 tests/             pruebas automáticas
-tools/             script de Blender que genera los sprites
+tools/             scripts de Blender: sprites y conversión de modelos a OBJ
 ```
 
 La lógica (`game/`) trabaja en el plano (x, z) en metros; la altura solo existe al dibujar. Como no importa PyGame ni OpenGL, se puede probar sin abrir una ventana. `render/` solo lee ese estado y lo dibuja.
@@ -125,14 +127,17 @@ La lógica (`game/`) trabaja en el plano (x, z) en metros; la altura solo existe
 | Cámara con yaw, pitch y `gluLookAt` | Vista en primera persona | `game/player.py`, `render/camera.py` |
 | Prueba de profundidad | Lo cercano tapa lo lejano; la pistola nunca entra en las paredes | `render/canvas.py`, `render/actors.py` |
 | Modelado con cubos y quads | Paredes, pisos, furgoneta, policías y pistola | `render/world.py`, `render/actors.py` |
-| Modelado jerárquico (`glPushMatrix`, `glTranslatef`, `glRotatef`) | Policía que camina, apunta y cae | `render/actors.py` |
-| Cuádricas GLU (`gluSphere`, `gluCylinder`) | Bolsas de dinero y haces de luz | `render/world.py` |
+| Modelado jerárquico (`glPushMatrix`, `glTranslatef`, `glRotatef`) | Colocar policías, revólver y figuras de respaldo | `render/actors.py` |
+| Carga de mallas OBJ (como `LoadMesh` de la semana 11) | Policía, revólver, diamante, tigre y ladrones | `render/mesh.py` |
+| Animación por cuadros (cambiar de display list) | El policía camina, apunta, dispara y cae | `render/actors.py` |
+| Iluminación fija de OpenGL (`GL_LIGHTING`, `GL_LIGHT0`) | Modelos que giran y zoológico 3D | `render/actors.py`, `render/zoo.py` |
+| Cuádricas GLU (`gluSphere`, `gluCylinder`) | Halo del diamante, haces de luz, barrotes y árboles | `render/world.py`, `render/zoo.py` |
 | Texturas y `glTexCoord` | Paredes, pisos y edificios con texturas generadas con numpy; personajes y texto | `render/world.py`, `render/textures.py`, `render/text.py` |
 | Shaders GLSL e iluminación difusa (Lambert) | Luz del atardecer, sirena roja y azul, niebla | `render/lights.py` |
 | Display lists | El escenario se arma una vez y se reutiliza | `render/world.py` |
 | Mezcla (blending) | Transparencias y luces que se suman | `render/canvas.py`, `render/world.py` |
 | `GL_TRIANGLE_FAN` y `GL_QUAD_STRIP` | Sol, cielo en degradado, círculos y el tigre | `render/world.py`, `render/draw.py`, `render/zoo.py` |
-| Matrices de transformación homogéneas | Cola del tigre | `game/transforms.py`, `render/zoo.py` |
+| Transformaciones (`glTranslatef`, `glRotatef`) | El tigre camina y se da la vuelta en la jaula | `render/zoo.py` |
 | Rayos y vectores | Disparo, visión de los policías y colisiones | `game/shooting.py`, `game/police.py`, `game/level.py` |
 
 ## Pruebas
@@ -143,20 +148,22 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 71 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
+Son 78 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cargador OBJ y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
-## Sprites
+## Sprites y modelos
 
-Los PNG de `assets/sprites/` ya vienen incluidos: **para jugar no hace falta generar nada**. Los de Jason, Lucia y CJ se ven en el título, en la pantalla de derrota y en el zoológico.
+Los PNG de `assets/sprites/` y los OBJ de `assets/modelos/` ya vienen incluidos: **para jugar no hace falta generar nada**. Si falta un modelo, el juego dibuja una figura de cubos en su lugar.
 
-Volver a generarlos con `blender --background --python tools/render_sprites.py` requiere Blender y los modelos 3D originales, que **no están en el repositorio** (hay que descargarlos de los enlaces de abajo).
+Volver a generarlos (`blender --background --python tools/render_sprites.py` o `tools/convertir_modelos.py`) requiere Blender y los modelos originales, que **no están en el repositorio**.
 
 ## Créditos
 
-Modelos 3D, convertidos a imágenes 2D con Blender para este juego:
+Modelos 3D, convertidos con Blender para este juego:
 
 - [Jason Duval](https://sketchfab.com/3d-models/jason-duval-c9f2a54d84ac4c00a8eaf663076a9b76), de Lil Mesh, [CC-BY 4.0](http://creativecommons.org/licenses/by/4.0/).
 - [Lucia Caminos GTA VI](https://sketchfab.com/3d-models/lucia-caminos-gta-vi-2243e9ee634843abbacbc6c1fb5fab18), de zeyadmohabdullah, [CC-BY 4.0](http://creativecommons.org/licenses/by/4.0/).
 - [CJ_Animated Gta Character Rigged Game Ready](https://sketchfab.com/3d-models/cj-animated-gta-character-rigged-game-ready-fb56820f65cb4c79824d65ed18aad2f3), de PreciousBrow5463, [CC-BY 4.0](http://creativecommons.org/licenses/by/4.0/).
 
-Proyecto fan académico, sin fines comerciales. Los personajes son propiedad de Rockstar Games.
+- Policía: *The Amazing Spider-Man 2* (móvil), Gameloft. Revólver Colt Python y joya azul: *Resident Evil: Deadly Silence* (DS), Capcom. Tigre: *Ōkami HD*, Capcom. Obtenidos de The Models Resource.
+
+Proyecto fan académico, sin fines comerciales y de uso privado para el curso. Los personajes y modelos son propiedad de Rockstar Games, Gameloft/Marvel y Capcom.
