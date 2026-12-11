@@ -51,7 +51,7 @@ def capturar(ruta):
 
 
 def capturar_raton(activo):
-    """Oculta y encierra el mouse para mirar en primera persona."""
+    """Oculta y encierra el mouse para mover la cámara."""
     pygame.event.set_grab(activo)
     pygame.mouse.set_visible(not activo)
     pygame.mouse.get_rel()      # descarta el salto acumulado
