@@ -2,6 +2,7 @@
 
 Uso, desde la raiz del repo:
     blender --background --python tools/convertir_modelos.py
+    blender --background --python tools/convertir_modelos.py -- tigre arma
 
 Lee los modelos de ../documentation/objetos3d/ (fuera del repo) y escribe
 assets/modelos/<nombre>/ siguiendo el contrato de 06-modelos-3d.md:
@@ -16,9 +17,11 @@ que +x se conserva y z pasa a ser y.
 import math
 import os
 import shutil
+import sys
 import tempfile
 import zipfile
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
@@ -57,18 +60,28 @@ def quitar_formas_de_huesos():
 
 
 def poner_accion(nombre):
-    """Asigna la accion `nombre` al esqueleto y devuelve su rango de cuadros."""
+    """Asigna la accion `nombre` y devuelve su rango de cuadros.
+
+    En Blender 5 una accion tiene un "slot" por objeto animado (el esqueleto,
+    pero tambien la pistola o la radio del policia): se le da a cada objeto
+    el suyo.
+    """
     accion = bpy.data.actions[nombre]
     for obj in bpy.data.objects:
-        if obj.type != "ARMATURE":
+        hueco = None
+        for candidato in accion.slots:
+            if candidato.identifier == "OB" + obj.name:
+                hueco = candidato
+        if hueco is None and obj.animation_data is None:
             continue
         datos = obj.animation_data_create()
         for pista in list(datos.nla_tracks):
             datos.nla_tracks.remove(pista)
+        if hueco is None:
+            datos.action = None
+            continue
         datos.action = accion
-        if getattr(datos, "action_slot", 1) is None:
-            huecos = list(getattr(datos, "action_suitable_slots", [])) or list(accion.slots)
-            datos.action_slot = huecos[0]
+        datos.action_slot = hueco
     return accion.frame_range[0], accion.frame_range[1]
 
 
@@ -141,13 +154,37 @@ def triangulos(objeto):
     return len(objeto.data.loop_triangles)
 
 
+def soldar(objeto, distancia):
+    """Une vertices mas cercanos que `distancia` y borra caras degeneradas."""
+    bm = bmesh.new()
+    bm.from_mesh(objeto.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=distancia)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=distancia * 0.1)
+    bm.to_mesh(objeto.data)
+    bm.free()
+
+
+def colapsar(objeto, maximo):
+    mod = objeto.modifiers.new("reducir", "DECIMATE")
+    mod.ratio = min(1.0, maximo * 0.97 / triangulos(objeto))
+    bpy.context.view_layer.objects.active = objeto
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
 def reducir(objeto, maximo):
-    """Aplica Decimate hasta quedar en `maximo` triangulos o menos."""
-    while triangulos(objeto) > maximo:
-        mod = objeto.modifiers.new("reducir", "DECIMATE")
-        mod.ratio = maximo * 0.97 / triangulos(objeto)
-        bpy.context.view_layer.objects.active = objeto
-        bpy.ops.object.modifier_apply(modifier=mod.name)
+    """Baja el modelo a `maximo` triangulos o menos.
+
+    Decimate (collapse) se atasca en algunas partes (bordes sueltos, como el
+    pelo); en ese caso se sueldan los vertices cercanos, cada vez con una
+    distancia algo mayor, y se vuelve a colapsar.
+    """
+    soldar(objeto, 1e-4)
+    colapsar(objeto, maximo)
+    distancia = 0.002  # metros, el modelo ya tiene su tamano final
+    while triangulos(objeto) > maximo and distancia < 0.05:
+        soldar(objeto, distancia)
+        colapsar(objeto, maximo)
+        distancia *= 1.5
 
 
 def suavizar(objeto, angulo=40):
@@ -160,7 +197,7 @@ def suavizar(objeto, angulo=40):
 
 def imagen_del_color(material):
     """Busca la imagen que llega (directa o indirectamente) al color base."""
-    if not material or not material.use_nodes:
+    if not material or not material.node_tree:
         return None
     arbol = material.node_tree
     destino = None
@@ -213,11 +250,12 @@ def materiales_simples(objeto, carpeta, guardadas):
             continue
         imagen = imagen_del_color(material)
         color = (0.8, 0.8, 0.8, 1)
-        if material.use_nodes:
+        if material.node_tree:
             for nodo in material.node_tree.nodes:
                 if nodo.type == "BSDF_PRINCIPLED":
                     color = tuple(nodo.inputs["Base Color"].default_value)
-        material.use_nodes = True
+        if not material.node_tree:
+            material.use_nodes = True
         arbol = material.node_tree
         arbol.nodes.clear()
         bsdf = arbol.nodes.new("ShaderNodeBsdfPrincipled")
@@ -267,10 +305,6 @@ def giro_z(grados):
     return Matrix.Rotation(math.radians(grados), 4, "Z")
 
 
-def giro_x(grados):
-    return Matrix.Rotation(math.radians(grados), 4, "X")
-
-
 # ---------------------------------------------------------------- modelos
 
 def modelo_fijo(nombre, ruta, giro, medida, eje, max_tri=None, accion=None,
@@ -286,10 +320,12 @@ def modelo_fijo(nombre, ruta, giro, medida, eje, max_tri=None, accion=None,
     objeto = hornear()
     borrar_todo_menos(objeto)
     objeto.data.transform(ajuste(objeto, giro, medida, eje))
-    if origen:
-        objeto.data.transform(Matrix.Translation(-origen(objeto)))
     if max_tri:
         reducir(objeto, max_tri)
+        # Reducir mueve un poco los bordes: se vuelve a medir.
+        objeto.data.transform(ajuste(objeto, Matrix.Identity(4), medida, eje))
+    if origen:
+        objeto.data.transform(Matrix.Translation(-origen(objeto)))
     if suave:
         suavizar(objeto)
     carpeta = carpeta_nueva(nombre)
@@ -343,27 +379,13 @@ def policia(giro):
             bpy.data.objects.remove(objeto, do_unlink=True)
 
 
-def main():
-    os.makedirs(SALIDA, exist_ok=True)
-    per = os.path.join(FUENTE, "personajes")
-    obj = os.path.join(FUENTE, "objetos")
-
-    policia(GIROS["policia"])
-    modelo_fijo("arma", os.path.join(obj, "arma", "REDS_magnump.obj"),
-                GIROS["arma"], 0.3, 0, origen=origen_empunadura)
-    modelo_fijo("diamante", os.path.join(obj, "diamante", "REDS_jewelbluev.obj"),
-                GIROS["diamante"], 0.4, 2)
-    modelo_fijo("tigre", os.path.join(per, "tigre", "object.obj"),
-                GIROS["tigre"], 2.2, 0)
-    for nombre in ("jason", "lucia"):
-        modelo_fijo(nombre, os.path.join(per, nombre, "scene.gltf"),
-                    GIROS[nombre], 1.75, 2, max_tri=4000, suave=True)
-
-    # CJ viene en un zip: se descomprime en una carpeta temporal nueva.
+def cj():
+    """CJ viene en un zip: se descomprime en una carpeta temporal nueva."""
+    carpeta_cj = os.path.join(FUENTE, "personajes", "cj")
     temporal = tempfile.mkdtemp(prefix="cj_")
     try:
-        zips = [f for f in os.listdir(os.path.join(per, "cj")) if f.endswith(".zip")]
-        with zipfile.ZipFile(os.path.join(per, "cj", zips[0])) as z:
+        zips = [f for f in os.listdir(carpeta_cj) if f.endswith(".zip")]
+        with zipfile.ZipFile(os.path.join(carpeta_cj, zips[0])) as z:
             z.extractall(temporal)
         modelo_fijo("cj", os.path.join(temporal, "scene.gltf"), GIROS["cj"],
                     1.75, 2, max_tri=4000, accion="Idle")
@@ -371,12 +393,38 @@ def main():
         shutil.rmtree(temporal)
 
 
+def main():
+    """Convierte todo, o solo los modelos nombrados tras `--`."""
+    os.makedirs(SALIDA, exist_ok=True)
+    per = os.path.join(FUENTE, "personajes")
+    obj = os.path.join(FUENTE, "objetos")
+    tareas = {
+        "policia": lambda: policia(GIROS["policia"]),
+        "arma": lambda: modelo_fijo("arma", os.path.join(obj, "arma", "REDS_magnump.obj"),
+                                    GIROS["arma"], 0.3, 0, origen=origen_empunadura),
+        "diamante": lambda: modelo_fijo(
+            "diamante", os.path.join(obj, "diamante", "REDS_jewelbluev.obj"),
+            GIROS["diamante"], 0.4, 2),
+        "tigre": lambda: modelo_fijo("tigre", os.path.join(per, "tigre", "object.obj"),
+                                     GIROS["tigre"], 2.2, 0),
+        "jason": lambda: modelo_fijo("jason", os.path.join(per, "jason", "scene.gltf"),
+                                     GIROS["jason"], 1.75, 2, max_tri=4000, suave=True),
+        "lucia": lambda: modelo_fijo("lucia", os.path.join(per, "lucia", "scene.gltf"),
+                                     GIROS["lucia"], 1.75, 2, max_tri=4000, suave=True),
+        "cj": cj,
+    }
+    pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(tareas)
+    for nombre in pedidos:
+        tareas[nombre]()
+
+
 # Giro de cada modelo para que mire a +x con z arriba (en Blender).
 GIROS = {
     "policia": giro_z(90),
-    "arma": giro_z(0),
+    # El revolver viene acostado: el canon apunta a -y y la culata a +x.
+    "arma": Matrix(((0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1))),
     "diamante": giro_z(0),
-    "tigre": giro_z(0),
+    "tigre": giro_z(90),
     "jason": giro_z(90),
     "lucia": giro_z(90),
     "cj": giro_z(90),
