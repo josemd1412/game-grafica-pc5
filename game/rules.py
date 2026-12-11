@@ -14,25 +14,63 @@ class Reglas:
     """
 
     def __init__(self):
-        raise NotImplementedError
+        self.estado = "jugando"
+        self.motivo = ""
+        self.tiempo = config.TIEMPO_PARTIDA
+        self.ladron = 0
+        self.balas = config.BALAS_POR_LADRON
+        self.vida = config.VIDA_LADRON
+        self.tiene_botin = False
+        self.ladrones_restantes = len(config.LADRONES)
+
+    def _terminada(self):
+        return self.estado != "jugando"
 
     def disparar(self):
         """Gasta una bala. False si no quedan o la partida terminó."""
-        raise NotImplementedError
+        if self._terminada() or self.balas <= 0:
+            return False
+        self.balas -= 1
+        return True
 
     def recibir_disparo(self):
         """Resta 1 de vida. Si llega a 0 el ladrón cae: entra el siguiente con balas y
         vida llenas (el botín se conserva); si no quedan, se pierde.
         Devuelve True si el ladrón cayó."""
-        raise NotImplementedError
+        if self._terminada():
+            return False
+        self.vida -= 1
+        if self.vida > 0:
+            return False
+        # El ladrón cayó
+        self.ladrones_restantes -= 1
+        if self.ladrones_restantes <= 0:
+            self.estado = "perdido"
+            self.motivo = "Cayeron los tres ladrones"
+        else:
+            self.ladron += 1
+            self.balas = config.BALAS_POR_LADRON
+            self.vida = config.VIDA_LADRON
+        return True
 
     def tomar_botin(self):
-        raise NotImplementedError
+        if self._terminada():
+            return
+        self.tiene_botin = True
 
     def llegar_salida(self):
         """Gana solo si tiene el botín."""
-        raise NotImplementedError
+        if self._terminada():
+            return
+        if self.tiene_botin:
+            self.estado = "ganado"
 
     def actualizar(self, dt):
         """Descuenta el tiempo; en 0 se pierde."""
-        raise NotImplementedError
+        if self._terminada():
+            return
+        self.tiempo -= dt
+        if self.tiempo <= 0:
+            self.tiempo = 0.0
+            self.estado = "perdido"
+            self.motivo = "Se acabó el tiempo"
