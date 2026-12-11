@@ -1,18 +1,16 @@
-# Tres Voces
+# Tres Balas
 
-Videojuego del curso de Computación Gráfica, inspirado en la frase **"Tres personas hacen un tigre"**: si tres fuentes repiten la misma mentira, la gente la cree.
+Videojuego del curso de Computación Gráfica inspirado en el refrán **"Tres personas hacen un tigre"**.
 
-Tres ladrones atrapados en un banco deben convencer a la policía de que ya escaparon.
+Es un juego de disparos en 3D y en primera persona, hecho con PyGame y PyOpenGL. Tres ladrones con máscara de tigre roban un banco y tienen que escapar de tres policías con solo tres balas cada uno. Una partida dura como máximo 3 minutos.
 
-Está hecho en 2D con PyGame y PyOpenGL. Una partida dura como máximo 3 minutos.
+## La historia y el refrán
 
-## La historia
+Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y tienen que llegar a la furgoneta con el dinero.
 
-Es un juego con 3 personajes: Lucia, Jason y CJ (el hacker). La historia es el robo: esquivar a la policía y engañarla haciéndole creer que ya salimos del banco, como si fuéramos los rehenes. El final es una escena en un zoológico, donde hay 1 tigre con todo el dinero.
+El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar, tres testigos solo vieron las máscaras y juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al dinero, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
 
-**Relación con el refrán:** si una persona dice que hay un tigre en la calle, nadie le cree; si lo dicen tres, la gente lo cree. En el juego el "tigre" es la huida falsa: la policía solo se la traga cuando la oye desde tres fuentes distintas y sin contradicciones. Al ganar, toda la ciudad persigue algo inventado y el único tigre de verdad está en el zoológico.
-
-## Requerimientos
+## Requisitos
 
 - Python 3 (probado con 3.14)
 - Una computadora con OpenGL
@@ -20,7 +18,7 @@ Es un juego con 3 personajes: Lucia, Jason y CJ (el hacker). La historia es el r
 - `PyOpenGL>=3.1.7`
 - `numpy>=1.21`
 
-## Correr el proyecto
+## Instalar y ejecutar
 
 Abre una terminal dentro de la carpeta del proyecto.
 
@@ -33,7 +31,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Si falta GLU (error al llamar `gluOrtho2D`), instálalo con el gestor de paquetes: `libglu1-mesa` en Ubuntu/Debian, `glu` en Arch.
+Si falta GLU (error al llamar `gluPerspective` o `gluOrtho2D`), instálalo con el gestor de paquetes: `libglu1-mesa` en Ubuntu/Debian, `glu` en Arch.
 
 **Windows** (PowerShell o CMD)
 
@@ -48,87 +46,94 @@ Si PowerShell no deja activar el entorno, usa CMD.
 
 ## Cómo se juega
 
-1. Presiona `Enter` en el título y otra vez en las instrucciones.
-2. Controlas **un ladrón a la vez** (`1`, `2`, `3`). Los otros dos están escondidos y la policía no los ve.
-3. Lleva a cada ladrón a **su** punto sin que te vean los conos de la policía.
+1. Pulsa `Enter` en el título y otra vez en las instrucciones.
+2. Empiezas en la entrada del banco. Rodea la pared que tienes enfrente, cruza el salón y entra a la **bóveda** por el aro de neón.
+3. Junto al dinero aparece "E: tomar el dinero". Pulsa `E`: suena la alarma y las luces de sirena se encienden.
+4. Sal a la calle por una de las puertas de abajo y llega a la **furgoneta** (tiene un rayo turquesa que se ve desde lejos).
 
-| Tecla | Ladrón | Su punto de mentira | Dónde está | Mantener `E` |
-|---|---|---|---|---|
-| `1` | Jason, La Voz | Teléfono | Oficina, a la izquierda | 0,5 s |
-| `2` | Lucia, La Sombra | Vehículo | En la calle, abajo | 1,5 s |
-| `3` | CJ, El Hacker | Computadora | Arriba a la derecha | 3 s |
-
-4. En el punto, elige un cuento (`Z` lancha, `X` moto, `C` helicóptero) y mantén `E`.
-5. Los tres deben contar **el mismo cuento**. El juego no te recuerda cuál elegiste primero.
-6. Cuando los tres hayan mentido, la policía se va. Lleva a los tres, uno por uno, a la **SALIDA** (en la calle, abajo a la izquierda).
+El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arriba a la derecha).
 
 ### Reglas
 
-| Situación | Efecto |
+| Regla | Valor |
 |---|---|
-| Fuente nueva con el mismo cuento | Creencia +1 (máximo 3) |
-| Cambiar de cuento | Sospecha +25 |
-| Repetir una fuente ya usada | Sospecha +20 |
-| Un policía te ve (el cono se pone rojo) | Sospecha +30 por segundo |
-| Nadie te ve | Sospecha −2 por segundo |
+| Ladrones (son tus vidas) | 3: Jason, luego Lucia, luego CJ |
+| Balas por ladrón | 3, sin recarga |
+| Disparos que aguanta un ladrón | 3 |
+| Disparos para derribar a un policía | 1 a la cabeza o 2 al cuerpo |
+| Policías | 3: uno en el salón, uno frente a la bóveda y uno en la calle |
+| Visión del policía | 12 m, 90° en total, y ninguna pared en medio |
+| Disparo del policía | tras verte 1 s; luego uno cada 1,5 s; acierta el 70 % |
+| Tiempo | 3 minutos |
 
-Al cambiar de ladrón tienes 1 segundo en el que no sube la sospecha por ser visto (como máximo una vez cada 5 segundos).
+- Un policía que te ve se detiene, te apunta y muestra un **"!"** rojo; en el minimapa su punto pasa de azul a rojo. Si le das al cuerpo y no cae, se gira hacia ti.
+- Cuando un ladrón cae, entra el siguiente por la puerta del banco con vida y balas llenas, y nadie le acierta durante 2 segundos. El dinero se conserva y los policías derribados no vuelven.
+- Sin balas todavía puedes escapar corriendo. No hace falta derribar a nadie.
+- **Ganas** si llegas a la furgoneta con el dinero.
+- **Pierdes** si caen los tres ladrones o se acaba el tiempo.
 
-- **Ganas** si los tres ladrones llegan a la salida.
-- **Pierdes** si la sospecha llega a 100 % o si se acaban los 3 minutos.
-
-## Controles
+### Controles
 
 | Tecla | Acción |
 |---|---|
-| `Enter` | Avanzar en el título y las instrucciones |
-| `WASD` o flechas | Moverse |
-| `1` `2` `3` | Cambiar de ladrón |
-| `Z` `X` `C` | Elegir versión (lancha, moto, helicóptero) |
-| `E` (mantener) | Mentir |
-| `R` | Reiniciar la partida (dos veces seguidas mientras juegas) |
-| `Esc` | Salir |
+| Mouse | Mirar (queda encerrado en la ventana durante la partida) |
+| `W` `A` `S` `D` | Moverse (`A` y `D` caminan de lado) |
+| Flecha arriba / abajo | Avanzar / retroceder |
+| Flecha izquierda / derecha | Girar (por si el mouse no funciona) |
+| Clic izquierdo | Disparar |
+| `E` | Tomar el dinero |
+| `Enter` | Avanzar en el título y las instrucciones; jugar otra vez en las pantallas finales |
+| `R` | Reiniciar. En plena partida hay que pulsarla **dos veces** en menos de 2 segundos (está junto a la `E`); en las pantallas finales basta una |
+| `Esc` | Salir del juego |
 
 ## Estructura del código
 
 ```
-main.py            bucle principal (paso fijo de 1/60 s) y teclado
-scenes.py          título, instrucciones, juego, derrota y zoológico
-game/              lógica: no dibuja nada
-  config.py        tamaños, colores y números de las reglas
-  rules.py         creencia, sospecha, tiempo, victoria y derrota
-  level.py         mapa, colisiones, línea de vista y rutas
-  thief.py         movimiento de los ladrones
-  police.py        patrulla y cono de visión
-  transforms.py    matrices 3x3 de rotación y traslación
-render/            solo dibuja
-  canvas.py        ventana OpenGL y proyección 2D
-  draw.py          mapa, formas, triangle fan y sprites
-  textures.py      PNG a textura OpenGL
+main.py            bucle principal (paso fijo de 1/60 s), teclado y mouse
+scenes.py          título, instrucciones, juego, derrota y zoológico; une lógica y dibujo
+game/              lógica: no importa pygame ni OpenGL
+  config.py        números de las reglas, tamaños y colores
+  level.py         mapa en rejilla, colisiones, línea de vista y rutas de patrulla
+  player.py        jugador: mirar (yaw, pitch) y caminar con colisiones
+  police.py        policías: patrulla, visión, disparo y vida
+  shooting.py      rayo del disparo contra paredes y policías
+  rules.py         balas, vida, ladrones, botín, tiempo, victoria y derrota
+  transforms.py    matrices 3x3 de rotación y traslación (cola del tigre)
+render/            dibujo: solo lee el estado
+  canvas.py        ventana; modo 3D (perspectiva) y modo 2D (HUD y menús)
+  camera.py        cámara en primera persona con gluLookAt
+  world.py         banco, calle, cielo, dinero y furgoneta; texturas generadas
+  lights.py        shader GLSL: luz de Lambert, sirena y niebla
+  actors.py        policías hechos con cubos (modelado jerárquico) y la pistola
+  hud.py           mira, balas, vida, tiempo, objetivo y minimapa
+  zoo.py           escena final del zoológico
+  draw.py          formas 2D: rectángulos, círculos y sprites
   text.py          texto como textura
-  lights.py        shader de la sirena
-  hud.py           barra de estado
-  zoo.py           escena final
+  textures.py      imagen a textura OpenGL
 assets/sprites/    imágenes de los personajes (PNG)
 tests/             pruebas automáticas
-demo/              demos sueltas de cada parte gráfica
 tools/             script de Blender que genera los sprites
 ```
 
-La lógica (`game/`) está separada del dibujo (`render/`) y no importa PyGame ni OpenGL, así que se puede probar sin abrir una ventana.
+La lógica (`game/`) trabaja en el plano (x, z) en metros; la altura solo existe al dibujar. Como no importa PyGame ni OpenGL, se puede probar sin abrir una ventana. `render/` solo lee ese estado y lo dibuja.
 
 ## Temas del curso usados
 
 | Tema | Para qué | Archivo |
 |---|---|---|
-| Ventana OpenGL y `gluOrtho2D` | Proyección 2D en píxeles | `render/canvas.py` |
-| `GL_TRIANGLE_FAN` | Cono de visión, círculos y elipses | `game/police.py`, `render/draw.py`, `render/zoo.py` |
-| Matrices de transformación | Rayos del cono y cola del tigre | `game/transforms.py`, `render/zoo.py` |
-| `glTranslatef`, `glRotatef` | Colocar y girar sprites | `render/draw.py` |
-| Texturas | Personajes y texto | `render/textures.py`, `render/text.py` |
-| Shaders GLSL e iluminación difusa (Lambert) | Luces de sirena | `render/lights.py` |
-| Mezcla (blending) | Transparencias y suma de luz | `render/canvas.py`, `render/lights.py` |
-| Producto punto | Saber si un punto está dentro del cono | `game/police.py` |
+| Proyección en perspectiva (`gluPerspective`) y ortográfica (`gluOrtho2D`) | Mundo 3D y HUD 2D en la misma ventana | `render/canvas.py` |
+| Cámara con yaw, pitch y `gluLookAt` | Vista en primera persona | `game/player.py`, `render/camera.py` |
+| Prueba de profundidad | Lo cercano tapa lo lejano; la pistola nunca entra en las paredes | `render/canvas.py`, `render/actors.py` |
+| Modelado con cubos y quads | Paredes, pisos, furgoneta, policías y pistola | `render/world.py`, `render/actors.py` |
+| Modelado jerárquico (`glPushMatrix`, `glTranslatef`, `glRotatef`) | Policía que camina, apunta y cae | `render/actors.py` |
+| Cuádricas GLU (`gluSphere`, `gluCylinder`) | Bolsas de dinero y haces de luz | `render/world.py` |
+| Texturas y `glTexCoord` | Paredes, pisos y edificios con texturas generadas con numpy; personajes y texto | `render/world.py`, `render/textures.py`, `render/text.py` |
+| Shaders GLSL e iluminación difusa (Lambert) | Luz del atardecer, sirena roja y azul, niebla | `render/lights.py` |
+| Display lists | El escenario se arma una vez y se reutiliza | `render/world.py` |
+| Mezcla (blending) | Transparencias y luces que se suman | `render/canvas.py`, `render/world.py` |
+| `GL_TRIANGLE_FAN` y `GL_QUAD_STRIP` | Sol, cielo en degradado, círculos y el tigre | `render/world.py`, `render/draw.py`, `render/zoo.py` |
+| Matrices de transformación homogéneas | Cola del tigre | `game/transforms.py`, `render/zoo.py` |
+| Rayos y vectores | Disparo, visión de los policías y colisiones | `game/shooting.py`, `game/police.py`, `game/level.py` |
 
 ## Pruebas
 
@@ -138,19 +143,13 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 76 pruebas: reglas, mapa y colisiones, ladrones, policías, matrices y flujo de pantallas. No abren ventana.
-
-Las demos gráficas se ejecutan así, por ejemplo:
-
-```bash
-python -m demo.demo_zoo        # también: demo_dibujo, demo_hud, demo_sirena, demo_texto
-```
+Son 71 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
 ## Sprites
 
-Los PNG ya vienen incluidos en `assets/sprites/`: **para jugar no hace falta generar nada**.
+Los PNG de `assets/sprites/` ya vienen incluidos: **para jugar no hace falta generar nada**. Los de Jason, Lucia y CJ se ven en el título, en la pantalla de derrota y en el zoológico.
 
-Volver a generarlos con `tools/render_sprites.py` requiere Blender y los modelos 3D originales, que **no están en el repositorio** (hay que descargarlos de los enlaces de abajo).
+Volver a generarlos con `blender --background --python tools/render_sprites.py` requiere Blender y los modelos 3D originales, que **no están en el repositorio** (hay que descargarlos de los enlaces de abajo).
 
 ## Créditos
 
