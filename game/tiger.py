@@ -68,6 +68,8 @@ class Tigre:
     estado: "rondar" | "perseguir" | "atacar"
     zarpazo: float    segundos que dura la animación del ataque (>0 justo al golpear)
     tiempo_caido: float    segundos desde que cayó (0 si vive)
+    herido: float     segundos desde el último disparo recibido (grande si nunca)
+    t_estado: float   segundos en el estado actual (vuelve a 0 al cambiar de estado)
     radio, altura, altura_cabeza: para que shooting.disparo lo pueda alcanzar
     """
 
@@ -79,6 +81,9 @@ class Tigre:
         self.estado = "rondar"
         self.zarpazo = 0.0
         self.tiempo_caido = 0.0
+        # Temporizadores para las animaciones (render/actors.py los lee)
+        self.herido = 99.0
+        self.t_estado = 0.0
         # Cilindro para el disparo (shooting.disparo los lee con getattr)
         self.radio = config.TIGRE_RADIO
         self.altura = config.TIGRE_ALTURA
@@ -106,6 +111,18 @@ class Tigre:
         a config.TIGRE_VELOCIDAD rodeando paredes. A config.TIGRE_ALCANCE metros o menos: ataca,
         un zarpazo cada config.TIGRE_SEGUNDOS_ENTRE_ZARPAZOS. Muerto: solo avanza tiempo_caido.
         Devuelve True si en este paso el zarpazo alcanzó al jugador."""
+        # Temporizadores de animación: no cambian el comportamiento
+        self.herido += dt
+        estado_antes = self.estado
+        golpe = self._actualizar(dt, x_jugador, z_jugador, azar)
+        if self.estado != estado_antes:
+            self.t_estado = 0.0
+        else:
+            self.t_estado += dt
+        return golpe
+
+    def _actualizar(self, dt, x_jugador, z_jugador, azar):
+        """La lógica de actualizar (sin los temporizadores de animación)."""
         if not self.vivo:
             self.tiempo_caido += dt
             return False
@@ -224,6 +241,7 @@ class Tigre:
         if not self.vivo:
             return
         self.vida -= 2 if en_cabeza else 1
+        self.herido = 0.0               # para la animación 'herido'
         if self.vida <= 0:
             self.vida = 0
             self.vivo = False
@@ -231,4 +249,6 @@ class Tigre:
             self.tiempo_caido = 0.0
         else:
             self.memoria = MEMORIA
+            if self.estado != "perseguir":
+                self.t_estado = 0.0
             self.estado = "perseguir"

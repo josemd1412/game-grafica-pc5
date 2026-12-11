@@ -1,0 +1,43 @@
+{
+  "escala": 1.0,
+  "mira_hacia": "+x",
+  "suelo": "y = 0",
+  "animaciones": {
+    "quieto": {
+      "cuadros": 6,
+      "fps": 6,
+      "bucle": true,
+      "triangulos": 1488
+    },
+    "caminar": {
+      "cuadros": 8,
+      "fps": 9.6,
+      "bucle": true,
+      "triangulos": 1488
+    },
+    "correr": {
+      "cuadros": 8,
+      "fps": 9.8,
+      "bucle": true,
+      "triangulos": 1488
+    },
+    "atacar": {
+      "cuadros": 8,
+      "fps": 12,
+      "bucle": false,
+      "triangulos": 1488
+    },
+    "herido": {
+      "cuadros": 4,
+      "fps": 12,
+      "bucle": false,
+      "triangulos": 1488
+    },
+    "caer": {
+      "cuadros": 8,
+      "fps": 10,
+      "bucle": false,
+      "triangulos": 1488
+    }
+  }
+}

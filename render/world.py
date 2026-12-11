@@ -15,8 +15,8 @@ import random
 import numpy as np
 import pygame
 from OpenGL.GL import *
-from OpenGL.GLU import (gluNewQuadric, gluQuadricNormals, gluSphere, gluCylinder,
-                        GLU_SMOOTH)
+from OpenGL.GLU import (gluNewQuadric, gluQuadricNormals, gluQuadricTexture, gluSphere,
+                        gluCylinder, GLU_SMOOTH)
 
 from game import config, level
 from render import lights, mesh, textures
@@ -158,7 +158,81 @@ def _tex_ventanas():
     return _fin(img)
 
 
+CARPETA_TEXTURAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "assets", "texturas")
+
+# Texturas PNG del paquete: nombre en _tex -> (archivo, nombre de la generada que sirve de respaldo).
+# Las de superficie cubren una casilla de 2 x 2 m por repetición.
+PNG = {
+    "piso": ("banco_piso_marmol", "piso"),
+    "panel": ("banco_pared_estuco", "panel"),
+    "zocalo": ("madera_oscura", "panel"),
+    "techo": ("banco_techo", "techo"),
+    "alfombra": ("banco_alfombra", "piso"),
+    "boveda": ("boveda_acero", "boveda"),
+    "calle": ("calle_asfalto", "calle"),
+    "calle_linea": ("calle_asfalto_linea", "calle"),
+    "acera": ("acera_concreto", "calle"),
+    "ladrillo": ("pared_ladrillo", "ladrillo"),
+    "pasto": ("zoo_pasto", "pasto"),
+    "camino": ("zoo_camino_tierra", "camino"),
+    "adoquin": ("zoo_adoquin", "camino"),
+    "ladrillo_zoo": ("zoo_muro_ladrillo", "ladrillo_zoo"),
+    "reja": ("zoo_reja", None),             # sin PNG se dibujan barrotes (ver _zoo_muros)
+    "concreto": ("zoo_concreto_jaula", "concreto"),
+    "barrotes": ("zoo_barrotes_oxido", "blanco"),
+    "seto": ("zoo_seto", "seto"),
+    "follaje": ("follaje", "blanco"),
+    "corteza": ("corteza", "blanco"),
+    "roca": ("roca", "concreto"),
+    "cielo_noche": ("cielo_noche", None),   # sin PNG queda la ciudad de cajas
+}
+
+
+def _cargar_png(archivo):
+    """Carga assets/texturas/<archivo>.png como textura que se repite, con mipmaps.
+    Devuelve None si el archivo no está (entonces se usa la textura generada)."""
+    ruta = os.path.join(CARPETA_TEXTURAS, archivo + ".png")
+    if not os.path.exists(ruta):
+        return None
+    try:
+        superficie = pygame.image.load(ruta)
+    except Exception as error:
+        print("Aviso: no se pudo cargar", ruta, error)
+        return None
+    tex = textures.subir(superficie)     # sube con las filas volteadas (t=0 abajo)
+    glBindTexture(GL_TEXTURE_2D, tex)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
+    try:
+        glGenerateMipmap(GL_TEXTURE_2D)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+    except Exception:
+        pass
+    return tex
+
+
+_color_arriba_cielo = (0.05, 0.04, 0.12)   # color de arriba de cielo_noche.png (0..1)
+
+
 def _crear_texturas():
+    global _color_arriba_cielo
+    _crear_generadas()
+    ruta = os.path.join(CARPETA_TEXTURAS, "cielo_noche.png")
+    if os.path.exists(ruta):
+        img = pygame.image.load(ruta)
+        franja = img.subsurface((0, 0, img.get_width(), 6))
+        _color_arriba_cielo = tuple(v / 255 for v in pygame.transform.average_color(franja)[:3])
+    # Encima, las PNG del paquete; si falta una, queda la generada de respaldo.
+    for nombre, (archivo, respaldo) in PNG.items():
+        tex = _cargar_png(archivo)
+        if tex is None:
+            tex = _tex.get(respaldo) if respaldo else None
+        _tex[nombre] = tex
+
+
+def _crear_generadas():
+    """Texturas hechas con numpy (respaldo si faltan las PNG)."""
     random.seed(7)
     np.random.seed(7)
     _tex["panel"] = _a_textura(_tex_panel())
@@ -315,19 +389,44 @@ def _paredes():
                 else:
                     p, n = ((x1, z0), (x1, z1)), (1, 0, 0)
                 caras[_textura_cara(c, f, vc, vf)].append((p, n))
+    v = H / C       # la textura cubre 2 x 2 m: en la altura de la pared se repite H / C veces
     for nombre, lista in caras.items():
         glBindTexture(GL_TEXTURE_2D, _tex[nombre])
         for (p0, p1), n in lista:
-            _cuadro((p0[0], 0, p0[1]), (p1[0], 0, p1[1]), (p1[0], H, p1[1]), (p0[0], H, p0[1]), n)
+            _cuadro((p0[0], 0, p0[1]), (p1[0], 0, p1[1]), (p1[0], H, p1[1]), (p0[0], H, p0[1]), n,
+                    uv=((0, 0), (1, 0), (1, v), (0, v)))
+    # Zócalo de madera oscura en las paredes de estuco: una franja de 35 cm un poco despegada
+    glBindTexture(GL_TEXTURE_2D, _tex["zocalo"])
+    alto = 0.35
+    for (p0, p1), n in caras["panel"]:
+        dx, dz = n[0] * 0.01, n[2] * 0.01
+        _cuadro((p0[0] + dx, 0, p0[1] + dz), (p1[0] + dx, 0, p1[1] + dz),
+                (p1[0] + dx, alto, p1[1] + dz), (p0[0] + dx, alto, p0[1] + dz), n,
+                uv=((0, 0), (1, 0), (1, alto / C), (0, alto / C)))
+
+
+def _tipo_piso(c, f):
+    """Qué textura lleva el suelo de la casilla libre (c, f) del banco o de la calle."""
+    if level.MAPA[f][c] == ".":
+        if 5 <= c <= 9 and 1 <= f <= 3:
+            return "boveda"             # piso de acero de la bóveda
+        if 5 <= c <= 9 and 10 <= f <= 12:
+            return "alfombra"           # pasillo de la entrada
+        return "piso"                   # mármol
+    if f in (14, 18):
+        return "acera"                  # veredas: frente al banco y frente al muro del zoo
+    if c == 7:
+        return "calle_linea"            # línea amarilla a lo largo de z, hacia el portón
+    return "calle"
 
 
 def _pisos():
-    """Un cuadrado por casilla: baldosas dentro del banco, asfalto en la calle."""
-    for nombre, simbolo in (("piso", "."), ("calle", ",")):
+    """Un cuadrado por casilla (2 x 2 m = una repetición de la textura)."""
+    for nombre in ("piso", "boveda", "alfombra", "acera", "calle_linea", "calle"):
         glBindTexture(GL_TEXTURE_2D, _tex[nombre])
-        for f in range(level.FILAS):
+        for f in range(_FIN_BANCO):
             for c in range(level.COLUMNAS):
-                if level.MAPA[f][c] == simbolo:
+                if level.MAPA[f][c] in ".," and _tipo_piso(c, f) == nombre:
                     x0, z0 = c * C, f * C
                     _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C),
                             (0, 1, 0))
@@ -344,6 +443,10 @@ def _color_zona(c, f):
     return config.TURQUESA              # entrada: turquesa
 
 
+# El techo va en la lista neón (brilla solo): la placa blanca se tiñe de morado para no deslumbrar
+TINTE_TECHO = (95, 80, 135)
+
+
 def _techo():
     """Techo oscuro con lámparas de neón (brillan por sí solas: van en la lista neón)."""
     glBindTexture(GL_TEXTURE_2D, _tex["techo"])
@@ -352,7 +455,7 @@ def _techo():
             if level.MAPA[f][c] == ".":
                 x0, z0 = c * C, f * C
                 _cuadro((x0, H, z0), (x0 + C, H, z0), (x0 + C, H, z0 + C), (x0, H, z0 + C),
-                        (0, -1, 0))
+                        (0, -1, 0), TINTE_TECHO)
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
     for f in range(level.FILAS):
         for c in range(level.COLUMNAS):
@@ -462,6 +565,7 @@ def _mundo_neon():
 # ---------------------------------------------------------------- construcción del zoológico
 
 HIERRO = (55, 52, 70)          # barrotes y rejas
+OXIDO = (235, 225, 215)        # tinte de los barrotes de las jaulas (ya llevan textura de óxido)
 CONCRETO = (150, 148, 160)
 JAULA_TIGRE = (6, 7, 8, 9)     # columnas 6-8, filas 7-9: la jaula abierta (de ahí salió)
 FILA_SETOS = 15
@@ -493,18 +597,40 @@ def _caras_libres(c, f):
     return caras
 
 
-def _barrotes(p0, p1, y0, y1, paso, grosor=0.05):
+def _reja_borde(caras):
+    """Reja de alambre sobre el muro del borde: un cuadro con la textura RGBA zoo_reja.
+    Los huecos (alfa 0) se descartan con la prueba de alfa (ver dibujar)."""
+    if _tex["reja"] is None:            # sin la PNG: los barrotes de antes
+        glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+        for (p0, p1), n in caras:
+            _barrotes(p0, p1, ALTO_MURO, ALTO_REJA, 0.3)
+        return
+    v = (ALTO_REJA - ALTO_MURO) / C
+    glBindTexture(GL_TEXTURE_2D, _tex["reja"])
+    for (p0, p1), n in caras:
+        _cuadro((p0[0], ALTO_MURO, p0[1]), (p1[0], ALTO_MURO, p1[1]), (p1[0], ALTO_REJA, p1[1]),
+                (p0[0], ALTO_REJA, p0[1]), n, uv=((0, 0), (1, 0), (1, v), (0, v)))
+    # Postes y riel de arriba, de hierro
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    for (p0, p1), n in caras:
+        for x, z in (p0, p1):
+            _caja(x - 0.05, ALTO_MURO, z - 0.05, x + 0.05, ALTO_REJA, z + 0.05, HIERRO, abajo=False)
+        _caja(min(p0[0], p1[0]) - 0.04, ALTO_REJA - 0.06, min(p0[1], p1[1]) - 0.04,
+              max(p0[0], p1[0]) + 0.04, ALTO_REJA + 0.02, max(p0[1], p1[1]) + 0.04, HIERRO)
+
+
+def _barrotes(p0, p1, y0, y1, paso, grosor=0.05, color=HIERRO):
     """Barrotes verticales (cajas finas) a lo largo del segmento p0 -> p1, con un riel arriba."""
     largo = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
     n = max(1, int(largo / paso))
     for i in range(n + 1):
         k = i / n
         x, z = p0[0] + (p1[0] - p0[0]) * k, p0[1] + (p1[1] - p0[1]) * k
-        _caja(x - grosor, y0, z - grosor, x + grosor, y1, z + grosor, HIERRO, abajo=False)
+        _caja(x - grosor, y0, z - grosor, x + grosor, y1, z + grosor, color, abajo=False)
     g = grosor * 1.6
     for y in (y1 - 0.12, y0 + 0.9 if y1 - y0 > 1.5 else y0):   # riel de arriba y uno a media altura
         _caja(min(p0[0], p1[0]) - g, y, min(p0[1], p1[1]) - g,
-              max(p0[0], p1[0]) + g, y + 0.1, max(p0[1], p1[1]) + g, HIERRO)
+              max(p0[0], p1[0]) + g, y + 0.1, max(p0[1], p1[1]) + g, color)
 
 
 def _tipo_casilla_zoo(c, f):
@@ -513,14 +639,16 @@ def _tipo_casilla_zoo(c, f):
     if (c, fl) in ((7, 8), (7, 9)) or level.MAPA[f][c] in ",;" and all(
             _es_pared(c + dc, f + df) for dc, df in ((0, -1), (0, 1), (-1, 0), (1, 0))):
         return "concreto"           # piso de las jaulas
-    if c == 7 or fl in (2, 6, 10, 14, 17):
-        return "camino"
+    if c == 7:
+        return "adoquin"            # camino principal de adoquín, a lo largo de z
+    if fl in (2, 6, 10, 14, 17):
+        return "camino"             # caminos de tierra que lo cruzan
     return "pasto"
 
 
 def _zoo_suelo():
     """Pasto, caminos de adoquín y piso de concreto en las jaulas; afuera, pasto oscuro."""
-    for nombre in ("pasto", "camino", "concreto"):
+    for nombre in ("pasto", "camino", "adoquin", "concreto"):
         glBindTexture(GL_TEXTURE_2D, _tex[nombre])
         for f in range(_F0, level.FILAS):
             for c in range(level.COLUMNAS):
@@ -529,7 +657,7 @@ def _zoo_suelo():
                     _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C),
                             (0, 1, 0))
     # El camino sigue por los portones de entrada y salida
-    glBindTexture(GL_TEXTURE_2D, _tex["camino"])
+    glBindTexture(GL_TEXTURE_2D, _tex["adoquin"])
     casillas = [(7, _F0), (7, level.FILAS - 1)]
     if level.ESCENARIO == "completo":      # el portón de entrada ocupa 3 casillas
         casillas += [(6, _F0), (8, _F0)]
@@ -557,12 +685,12 @@ def _zoo_muros():
                 glBindTexture(GL_TEXTURE_2D, _tex["ladrillo_zoo"])
                 for (p0, p1), n in caras:
                     _cuadro((p0[0], 0, p0[1]), (p1[0], 0, p1[1]), (p1[0], ALTO_MURO, p1[1]),
-                            (p0[0], ALTO_MURO, p0[1]), n, uv=((0, 0), (1, 0), (1, 0.4), (0, 0.4)))
+                            (p0[0], ALTO_MURO, p0[1]), n, uv=((0, 0), (1, 0), (1, ALTO_MURO / C),
+                                                              (0, ALTO_MURO / C)))
                 glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
                 _cuadro((x0, ALTO_MURO, z0), (x1, ALTO_MURO, z0), (x1, ALTO_MURO, z1),
                         (x0, ALTO_MURO, z1), (0, 1, 0), (95, 70, 80))
-                for (p0, p1), n in caras:
-                    _barrotes(p0, p1, ALTO_MURO, ALTO_REJA, 0.3)
+                _reja_borde(caras)
             elif f - _F0 == FILA_SETOS:
                 glBindTexture(GL_TEXTURE_2D, _tex["seto"])
                 _caja(x0 + 0.05, 0, z0 + 0.15, x1 - 0.05, 1.9, z1 - 0.15, (255, 255, 255), abajo=False)
@@ -570,12 +698,12 @@ def _zoo_muros():
                 # Jaula: base de concreto y barrotes en cada cara visible, con techo de rejas
                 glBindTexture(GL_TEXTURE_2D, _tex["concreto"])
                 _caja(x0, 0, z0, x1, 0.45, z1, (255, 255, 255), abajo=False)
-                glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+                glBindTexture(GL_TEXTURE_2D, _tex["barrotes"])
                 for (p0, p1), n in caras:
-                    _barrotes(p0, p1, 0.45, 2.9, 0.2)
+                    _barrotes(p0, p1, 0.45, 2.9, 0.2, color=OXIDO)
                 for k in range(5):      # techo de rejas sobre la casilla
                     x = x0 + (k + 0.5) * C / 5
-                    _caja(x - 0.04, 2.8, z0, x + 0.04, 2.88, z1, HIERRO)
+                    _caja(x - 0.04, 2.8, z0, x + 0.04, 2.88, z1, OXIDO)
 
 
 def _zoo_puerta_rota():
@@ -628,13 +756,14 @@ def _cerca_del_muro(c, f, cuanto):
 
 
 def _zoo_plantas():
-    """Árboles (tronco + copa de esferas) y arbustos, con gluSphere y gluCylinder."""
-    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    """Árboles (tronco + copa de esferas) y arbustos, con gluSphere y gluCylinder.
+    El quadric genera coordenadas de textura (gluQuadricTexture): corteza, follaje y seto."""
     rnd = random.Random(9)
     for c, f in ARBOLES:
         x, z = _cerca_del_muro(c, f, 0.5)
         alto = rnd.uniform(2.6, 3.4)
-        glColor3ub(95, 62, 45)
+        glBindTexture(GL_TEXTURE_2D, _tex["corteza"])
+        glColor3ub(*_tinte((95, 62, 45), "corteza"))
         glNormal3f(0, 1, 0)
         glPushMatrix()
         glTranslatef(x, 0, z)
@@ -644,7 +773,8 @@ def _zoo_plantas():
         for dx, dy, dz, r in ((0, 0, 0, 1.1), (0.5, -0.35, 0.2, 0.8), (-0.45, -0.3, -0.25, 0.8),
                               (0.1, 0.55, -0.1, 0.75)):
             verde = rnd.choice(((60, 130, 60), (45, 115, 70), (75, 140, 55)))
-            glColor3ub(*verde)
+            glBindTexture(GL_TEXTURE_2D, _tex["follaje"])
+            glColor3ub(*_tinte(verde, "follaje"))
             glPushMatrix()
             glTranslatef(x + dx, alto + dy, z + dz)
             gluSphere(_quadric, r, 14, 10)
@@ -652,12 +782,35 @@ def _zoo_plantas():
     for c, f in ARBUSTOS:
         x, z = _cerca_del_muro(c, f, 0.55)
         for dx, dz, r in ((0, 0, 0.5), (0.35, 0.2, 0.35), (-0.3, -0.2, 0.38)):
-            glColor3ub(*rnd.choice(((50, 120, 55), (70, 135, 60))))
+            glBindTexture(GL_TEXTURE_2D, _tex["seto"])
+            glColor3ub(*_tinte(rnd.choice(((50, 120, 55), (70, 135, 60))), "seto"))
             glPushMatrix()
             glTranslatef(x + dx, r * 0.6, z + dz)
             glScalef(1.0, 0.75, 1.0)
             gluSphere(_quadric, r, 12, 8)
             glPopMatrix()
+
+
+def _tinte(color, nombre):
+    """Con la PNG cargada la textura ya trae el color: se tiñe casi blanco.
+    Con la textura de respaldo (blanca) se usa el color plano de antes."""
+    if _tex[nombre] != _tex["blanco"]:
+        return tuple(min(255, 150 + v) for v in color)
+    return color
+
+
+def _zoo_rocas():
+    """Una roca (esfera aplastada con textura) en el centro de cada jaula vacía."""
+    glBindTexture(GL_TEXTURE_2D, _tex["roca"])
+    rnd = random.Random(4)
+    for c, fl in ((3, 4), (11, 4), (3, 12), (11, 12)):
+        x, z = (c + 0.5) * C, (fl + _F0 + 0.5) * C
+        glColor3ub(235, 230, 225)
+        glPushMatrix()
+        glTranslatef(x + rnd.uniform(-0.2, 0.2), 0.2, z + rnd.uniform(-0.2, 0.2))
+        glScalef(1.0, 0.55, 0.8)
+        gluSphere(_quadric, 0.6, 12, 8)
+        glPopMatrix()
 
 
 def _zoo_portones():
@@ -791,6 +944,7 @@ def _zoo_opaco():
     _zoo_muros()
     _zoo_puerta_rota()
     _zoo_plantas()
+    _zoo_rocas()
     _zoo_portones()
     _zoo_faroles()
 
@@ -852,7 +1006,38 @@ def _domo():
 
 
 def _ciudad_lejana():
-    """Anillo de edificios con ventanas encendidas, para que el horizonte no esté vacío."""
+    """Horizonte: con cielo_noche.png, un cilindro con la silueta de la ciudad de noche
+    (se repite 4 veces alrededor); sin ella, un anillo de edificios hechos con cajas."""
+    if _tex["cielo_noche"] is not None:
+        glBindTexture(GL_TEXTURE_2D, _tex["cielo_noche"])
+        glColor3ub(255, 255, 255)
+        radio, y0, y1, gajos = 100.0, -4.0, 46.0, 48
+        glBegin(GL_QUAD_STRIP)
+        for g in range(gajos + 1):
+            az = 2 * math.pi * g / gajos
+            x, z = radio * math.cos(az), radio * math.sin(az)
+            u = 4.0 * g / gajos
+            glTexCoord2f(u, 0.0)
+            glVertex3f(x, y0, z)
+            glTexCoord2f(u, 1.0)
+            glVertex3f(x, y1, z)
+        glEnd()
+        # Encima, el color de arriba de la imagen se desvanece (alfa) hacia el degradado del domo
+        # (sin textura: el color promedio de la fila de arriba de la imagen)
+        y2 = 80.0
+        r, g_, b = _color_arriba_cielo
+        glDisable(GL_TEXTURE_2D)
+        glBegin(GL_QUAD_STRIP)
+        for g in range(gajos + 1):
+            az = 2 * math.pi * g / gajos
+            glColor4f(r, g_, b, 1)
+            glVertex3f(radio * math.cos(az), y1, radio * math.sin(az))
+            glColor4f(r, g_, b, 0)
+            glVertex3f(radio * 0.8 * math.cos(az), y2, radio * 0.8 * math.sin(az))
+        glEnd()
+        glEnable(GL_TEXTURE_2D)
+        glColor4f(1, 1, 1, 1)
+        return
     rnd = random.Random(11)
     glBindTexture(GL_TEXTURE_2D, _tex["ventanas"])
     glColor3ub(255, 255, 255)
@@ -1018,6 +1203,7 @@ def iniciar():
     _crear_texturas()
     _quadric = gluNewQuadric()
     gluQuadricNormals(_quadric, GLU_SMOOTH)
+    gluQuadricTexture(_quadric, GL_TRUE)    # esferas y cilindros con coordenadas de textura
     _cielo = _lista(_domo)
     _ciudad = _lista(_ciudad_lejana)
     _bolsa = _lista(_una_bolsa)
@@ -1091,7 +1277,10 @@ def dibujar(t, tiene_botin):
         _luces.usar(t, tiene_botin and not zoo)
         if completo and tiene_botin and level.en_zoo(ez):
             glUniform1f(_luces.sitio["alarma"], 0.3)    # sirenas lejanas: más suaves en el zoo
+    glEnable(GL_ALPHA_TEST)             # huecos de la reja del zoológico (textura RGBA)
+    glAlphaFunc(GL_GREATER, 0.5)
     glCallList(_mundo)
+    glDisable(GL_ALPHA_TEST)
     if completo:
         _dibujar_hojas()
     if not tiene_botin and level.BOTIN is not None:

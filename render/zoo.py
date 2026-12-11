@@ -619,18 +619,47 @@ def _suave(p):
     return p * p * (3 - 2 * p)
 
 
+_cuadros_tigre = None      # {"caminar": [Malla...], "quieto": [...]} o {} si faltan
+
+
+def _tigre_animado():
+    """Cuadros del tigre animado (assets/modelos/tigre_anim), cargados una sola vez."""
+    global _cuadros_tigre
+    if _cuadros_tigre is None:
+        carpeta = os.path.join(CARPETA_MODELOS, "tigre_anim")
+        _cuadros_tigre = {}
+        try:
+            cuadros = {a: mesh.cargar_animacion(carpeta, "tigre_" + a) for a in ("caminar", "quieto")}
+            if len(cuadros["caminar"]) == 8 and len(cuadros["quieto"]) == 6:
+                _cuadros_tigre = cuadros
+        except Exception:
+            pass
+    return _cuadros_tigre
+
+
 def _dibujar_tigre(t, malla):
     """Transformaciones del curso: primero se traslada al punto del recorrido y luego
     se rota alrededor de y. OpenGL aplica al modelo la ÚLTIMA llamada primero:
-    el tigre se gira en su origen y después se lleva a su lugar."""
+    el tigre se gira en su origen y después se lleva a su lugar.
+    Con el tigre animado: cuadros de 'caminar' al avanzar y de 'quieto' al girar."""
     x, angulo = _pose_tigre(t)
-    paso = abs(math.sin(t * 5.0))          # pequeño rebote al caminar
+    cuadros = _tigre_animado()
     glPushMatrix()
-    glTranslatef(x, 0.15 + 0.03 * paso, CARRIL_TIGRE)
-    glRotatef(angulo, 0, 1, 0)
-    glRotatef(1.5 * math.sin(t * 10.0), 0, 0, 1)   # cabeceo leve
-    glScalef(ESCALA_TIGRE, ESCALA_TIGRE, ESCALA_TIGRE)
-    malla.dibujar()
+    if cuadros:
+        glTranslatef(x, 0.15, CARRIL_TIGRE)
+        glRotatef(angulo, 0, 1, 0)
+        if angulo in (0.0, 180.0):         # avanza: la zancada sigue a la distancia recorrida
+            recorrido = t * 2 * RECORRIDO / SEGUNDOS_CAMINAR
+            cuadros["caminar"][int(recorrido / 1.2 * 8) % 8].dibujar()   # 8 cuadros cada 1.2 m
+        else:                              # gira en el extremo
+            cuadros["quieto"][int(t * 6) % 6].dibujar()
+    else:
+        paso = abs(math.sin(t * 5.0))      # pequeño rebote al caminar
+        glTranslatef(x, 0.15 + 0.03 * paso, CARRIL_TIGRE)
+        glRotatef(angulo, 0, 1, 0)
+        glRotatef(1.5 * math.sin(t * 10.0), 0, 0, 1)   # cabeceo leve
+        glScalef(ESCALA_TIGRE, ESCALA_TIGRE, ESCALA_TIGRE)
+        malla.dibujar()
     glPopMatrix()
 
 
