@@ -159,7 +159,7 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 106 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
+Son 108 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
 ## Sprites y modelos
 
@@ -177,6 +177,7 @@ Modelos 3D, convertidos con Blender para este juego:
 
 - Policía: *The Amazing Spider-Man 2* (móvil), Gameloft. Revólver Colt Python y joya azul: *Resident Evil: Deadly Silence* (DS), Capcom. Tigre: *Ōkami HD*, Capcom. Obtenidos de The Models Resource.
 
+- Texturas del mapa, tigre animado (6 animaciones) y efectos (fogonazo, chispas, zarpazo, polvo, sombra, huellas): paquete de recursos propio del equipo, generado por código (`assets/texturas/`, `assets/modelos/tigre_anim/`, `assets/efectos/`).
 - Música de fondo: "Flower In A Hurricane", de Justice, Tame Impala y SZA.
 
 Proyecto fan académico, sin fines comerciales y de uso privado para el curso. Los personajes y modelos son propiedad de Rockstar Games, Gameloft/Marvel y Capcom.

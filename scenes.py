@@ -278,8 +278,13 @@ class EscenaJuego:
         # Tercera persona: el disparo sale del hombro y sigue exactamente la mira de la cámara
         x, y, z = shooting.rayo_desde_camara(j, self.apuntando)
         policia, en_cabeza = shooting.disparo(x, z, j.yaw, j.pitch, self._blancos(), y=y)
+        # Fogonazo en la boca del arma, un poco delante del hombro
+        fx, fy, fz = shooting.frente(j.yaw, j.pitch)
+        efectos.lanzar("fx_fogonazo", x + fx * 0.8, y - 0.15 + fy * 0.8, z + fz * 0.8, 0.6, 0.12)
         if policia is None:
             return
+        # Chispas donde pegó la bala
+        efectos.lanzar("fx_chispas", policia.x, 1.2, policia.z, 0.8, 0.3)
         policia.recibir(en_cabeza)
         if policia is self.tigre:
             if not self.tigre.vivo:
