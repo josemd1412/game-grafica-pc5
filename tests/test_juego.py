@@ -4,7 +4,7 @@ import unittest
 
 import main
 import scenes
-from game import config, level
+from game import config, level, shooting
 
 DT = 1 / 60
 
@@ -135,8 +135,13 @@ class TestJuego(unittest.TestCase):
         policia = juego.policias[0]
         juego.jugador.x, juego.jugador.z = policia.x - 4, policia.z
         juego.jugador.yaw = 0
-        # Ángulo para que el rayo llegue a 1.9 m de alto a 4 m de distancia
-        juego.jugador.pitch = math.degrees(math.atan2(1.9 - config.ALTURA_OJOS, 4))
+        # En tercera persona el disparo sale del hombro derecho: con yaw 0 la derecha es +z,
+        # así que corremos al jugador para que el hombro quede alineado con el policía
+        x, y, z = shooting.rayo_desde_camara(juego.jugador, True)
+        juego.jugador.z -= z - policia.z
+        x, y, z = shooting.rayo_desde_camara(juego.jugador, True)
+        # Ángulo para que el rayo llegue a 1.9 m de alto (la cabeza)
+        juego.jugador.pitch = math.degrees(math.atan2(1.9 - y, policia.x - x))
         paso(juego, "disparar")
         self.assertFalse(policia.vivo)
         self.assertEqual(juego.mensaje, "¡En la cabeza!")

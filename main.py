@@ -43,7 +43,10 @@ def leer_entrada(pulsadas):
             pulsadas.add("disparar")      # un disparo por clic
 
     teclas = pygame.key.get_pressed()
-    return {accion for tecla, accion in MANTENIDAS.items() if teclas[tecla]}
+    mantenidas = {accion for tecla, accion in MANTENIDAS.items() if teclas[tecla]}
+    if pygame.mouse.get_pressed()[2]:
+        mantenidas.add("apuntar")         # clic derecho mantenido: apuntar, como en GTA
+    return mantenidas
 
 
 def simular(escena, mantenidas, pulsadas, raton, acumulado):

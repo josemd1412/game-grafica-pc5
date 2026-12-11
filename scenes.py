@@ -136,6 +136,7 @@ class EscenaInstrucciones:
             ("Mouse", "mirar"),
             ("W A S D", "moverse"),
             ("Clic izquierdo", "disparar"),
+            ("Clic derecho", "apuntar (acerca la cámara)"),
             ("E", "tomar el diamante"),
             ("Flechas", "moverse y girar"),
             ("R / Esc dos veces", "reiniciar / salir"),
@@ -162,6 +163,8 @@ class EscenaJuego:
         self.azar = azar                  # las pruebas lo fijan para que no sea al azar
         self.t = 0.0                      # segundos de partida (animaciones)
         self.paso = 0.0                   # avanza al caminar: balanceo de la pistola
+        self.apuntando = False            # clic derecho: la cámara se acerca al hombro
+        self.caminando = False
         self.retroceso = 0.0              # 1 al disparar, baja a 0
         self.dano = 0.0                   # 1 al recibir un disparo, baja a 0
         self.invulnerable = 0.0           # segundos sin recibir daño
@@ -200,6 +203,8 @@ class EscenaJuego:
         if self.tiempo_mensaje == 0:
             self.mensaje = ""
 
+        # Se apunta con el clic derecho y, un momento, justo después de disparar
+        self.apuntando = "apuntar" in acciones or self.retroceso > 0
         self._mirar_y_moverse(acciones, dt)
         if "disparar" in acciones:
             self._disparar()
@@ -225,7 +230,8 @@ class EscenaJuego:
         adelante = ("adelante" in acciones) - ("atras" in acciones)
         lado = ("derecha" in acciones) - ("izquierda" in acciones)
         j.mover(adelante, lado, dt)
-        if adelante or lado:
+        self.caminando = bool(adelante or lado)
+        if self.caminando:
             self.paso += dt * 10
 
     def _disparar(self):
@@ -236,8 +242,11 @@ class EscenaJuego:
                 self.avisar("Sin balas: ¡esquívalos!")
             return
         self.retroceso = 1.0
+        self.apuntando = True
         j = self.jugador
-        policia, en_cabeza = shooting.disparo(j.x, j.z, j.yaw, j.pitch, self.policias)
+        # Tercera persona: el disparo sale del hombro y sigue exactamente la mira de la cámara
+        x, y, z = shooting.rayo_desde_camara(j, self.apuntando)
+        policia, en_cabeza = shooting.disparo(x, z, j.yaw, j.pitch, self.policias, y=y)
         if policia is None:
             return
         policia.recibir(en_cabeza)
@@ -281,12 +290,23 @@ class EscenaJuego:
     def dibujar(self):
         canvas.limpiar(config.FONDO)
         canvas.modo_3d()
-        camera.aplicar(self.jugador)
+        camera.aplicar(self.jugador, self.apuntando)      # tercera persona, como GTA
         world.dibujar(self.t, self.reglas.tiene_botin)
         for p in self.policias:
             actors.dibujar_policia(p, self.t)
-        color = config.LADRONES[self.reglas.ladron]["color"]
-        actors.dibujar_pistola(self.retroceso, color, self.paso)
+
+        # El ladrón que controlas; parpadea mientras es invulnerable al reaparecer
+        ladron = config.LADRONES[self.reglas.ladron]
+        if self.invulnerable == 0 or int(self.t * 8) % 2 == 0:
+            if self.apuntando:
+                estado = "apuntar"
+            elif self.caminando:
+                estado = "caminar"
+            else:
+                estado = "quieto"
+            j = self.jugador
+            actors.dibujar_ladron(ladron["nombre"], estado, self.t, j.x, j.z, j.yaw,
+                                  ladron["color"])
 
         canvas.modo_2d()
         j = self.jugador
