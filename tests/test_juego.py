@@ -114,13 +114,13 @@ class TestJuego(unittest.TestCase):
         self.assertIn("Esc", juego.mensaje)
         self.assertTrue(juego.quiere_salir())
 
-    def test_salida_sin_dinero_avisa(self):
+    def test_salida_sin_diamante_avisa(self):
         juego = scenes.EscenaJuego(azar=nunca)
         juego.policias = []
         juego.jugador.x, juego.jugador.z = level.SALIDA
         paso(juego)
         self.assertEqual(juego.reglas.estado, "jugando")
-        self.assertIn("dinero", juego.mensaje)
+        self.assertIn("diamante", juego.mensaje)
 
     def test_cuatro_disparos_gastan_tres_balas(self):
         juego = scenes.EscenaJuego(azar=nunca)

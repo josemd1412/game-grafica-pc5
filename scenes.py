@@ -114,7 +114,7 @@ class EscenaInstrucciones:
 
         # Objetivo en dos pasos
         draw.rect(60, 118, config.ANCHO - 120, 84, PANEL)
-        text.escribir("1. Toma el dinero de la bóveda (tecla E)", 85, 130, 34, config.AMARILLO)
+        text.escribir("1. Toma el diamante de la bóveda (tecla E)", 85, 130, 34, config.AMARILLO)
         text.escribir("2. Escapa a la furgoneta", 85, 166, 34, config.TURQUESA)
 
         # Reglas
@@ -136,7 +136,7 @@ class EscenaInstrucciones:
             ("Mouse", "mirar"),
             ("W A S D", "moverse"),
             ("Clic izquierdo", "disparar"),
-            ("E", "tomar el dinero"),
+            ("E", "tomar el diamante"),
             ("Flechas", "moverse y girar"),
             ("R / Esc dos veces", "reiniciar / salir"),
         ]
@@ -257,7 +257,7 @@ class EscenaJuego:
             if self.reglas.tiene_botin:
                 self.reglas.llegar_salida()
             elif self.tiempo_mensaje == 0:
-                self.avisar("Primero toma el dinero de la bóveda")
+                self.avisar("Primero toma el diamante de la bóveda")
 
     def _policias(self, dt):
         j = self.jugador

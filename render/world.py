@@ -1,10 +1,11 @@
-"""El escenario 3D: cielo, piso, paredes, dinero, furgoneta y sirenas.
+"""El escenario 3D: cielo, piso, paredes, diamante, furgoneta y sirenas.
 
 Todo se construye UNA vez en iniciar() y se guarda en display lists (semana 12);
 dibujar() solo las llama. Las coordenadas son las del mundo: x y z como en level.MAPA,
 y = altura. Así la normal de cada cara ya sirve directamente para la luz (render/lights.py).
 """
 import math
+import os
 import random
 
 import numpy as np
@@ -14,7 +15,7 @@ from OpenGL.GLU import (gluNewQuadric, gluQuadricNormals, gluSphere, gluCylinder
                         GLU_SMOOTH)
 
 from game import config, level
-from render import lights, textures
+from render import lights, mesh, textures
 
 H = config.ALTURA_PARED
 C = config.CASILLA
@@ -23,6 +24,12 @@ C = config.CASILLA
 _luces = None            # shader (o None si no compiló)
 _tex = {}                # nombre -> id de textura
 _cielo = _ciudad = _mundo = _neon = _bolsa = None
+_diamante = None         # malla del botín (o None: se usan las bolsas de respaldo)
+
+RUTA_DIAMANTE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "assets", "modelos", "diamante", "diamante.obj")
+ESCALA_DIAMANTE = 1.8    # el OBJ mide 0,4 m de alto: queda de ~0,7 m
+AZUL_DIAMANTE = (0.35, 0.55, 1.0)
 _quadric = None
 
 
@@ -320,7 +327,7 @@ def _aro_boveda():
 
 
 def _pedestal():
-    """Pedestal donde reposa el dinero, con un borde dorado."""
+    """Pedestal donde flota el diamante, con un borde dorado."""
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
     x, z = level.BOTIN
     _caja(x - 0.7, 0, z - 0.7, x + 0.7, 0.7, z + 0.7, (70, 76, 104))
@@ -463,10 +470,10 @@ def _ciudad_lejana():
             glEnd()
 
 
-# ---------------------------------------------------------------- dinero
+# ---------------------------------------------------------------- botín: diamante
 
 def _una_bolsa():
-    """Una bolsa de dinero en el origen: cuerpo, cuello y un nudo turquesa."""
+    """Respaldo si falta el diamante: una bolsa de dinero en el origen: cuerpo, cuello y un nudo turquesa."""
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
     glColor3ub(*config.AMARILLO)
     glPushMatrix()
@@ -499,27 +506,59 @@ def _dibujar_bolsas(t):
         glPopMatrix()
 
 
+def _dibujar_diamante(t):
+    """El diamante flota y gira sobre el pedestal. Como el shader usa la normal sin rotar,
+    al girar la luz se mueve por sus caras: parece que destella."""
+    x, z = level.BOTIN
+    glPushMatrix()
+    glTranslatef(x, 1.05 + 0.08 * math.sin(t * 2), z)
+    glRotatef(math.degrees(t * 1.2), 0, 1, 0)
+    glScalef(ESCALA_DIAMANTE, ESCALA_DIAMANTE, ESCALA_DIAMANTE)
+    _diamante.dibujar((200, 225, 255))
+    glPopMatrix()
+
+
 def _dibujar_brillos(t, tiene_botin):
-    """Luces aditivas (se suman al fondo): halo del dinero y rayo de la salida."""
+    """Luces aditivas (se suman al fondo): halo del diamante y rayo de la salida."""
     glDisable(GL_TEXTURE_2D)
     glDepthMask(GL_FALSE)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE)
     if not tiene_botin:
         x, z = level.BOTIN
         pulso = 0.5 + 0.5 * math.sin(t * 3)
-        for radio, alfa in ((0.55, 0.18), (0.35, 0.22)):
-            glColor4f(1.0, 0.78, 0.36, alfa * (0.6 + 0.4 * pulso))
+        r, g, b = AZUL_DIAMANTE
+        y = 1.05 + 0.08 * math.sin(t * 2) + 0.2 * ESCALA_DIAMANTE     # centro del diamante
+        # Halo: esferas que se suman alrededor del diamante
+        for radio, alfa in ((1.1, 0.08), (0.75, 0.12), (0.5, 0.16)):
+            glColor4f(r, g, b, alfa * (0.7 + 0.3 * pulso))
+            glPushMatrix()
+            glTranslatef(x, y, z)
+            gluSphere(_quadric, radio, 16, 12)
+            glPopMatrix()
+        # Columna de luz azul que sube desde el pedestal (se ve desde lejos)
+        for radio, alfa in ((0.6, 0.10), (0.35, 0.16)):
+            glColor4f(r, g, b, alfa * (0.6 + 0.4 * pulso))
             glPushMatrix()
             glTranslatef(x, 0.78, z)
             glRotatef(-90, 1, 0, 0)
-            gluCylinder(_quadric, radio, radio * 0.6, 2.2, 16, 1)
+            gluCylinder(_quadric, radio, radio * 0.5, 3.0, 16, 1)
             glPopMatrix()
+        # Luz azul en el piso de la bóveda: un disco que se desvanece hacia afuera
+        glBegin(GL_TRIANGLE_FAN)
+        glColor4f(r, g, b, 0.35 * (0.7 + 0.3 * pulso))
+        glVertex3f(x, 0.02, z)
+        glColor4f(r, g, b, 0.0)
+        for i in range(33):
+            a = 2 * math.pi * i / 32
+            glVertex3f(x + math.cos(a) * 3.0, 0.02, z + math.sin(a) * 3.0)
+        glEnd()
+        # Destellos que giran alrededor
         glPointSize(4)
         glBegin(GL_POINTS)
-        for i in range(10):         # chispas que giran alrededor
-            a = t * 1.5 + i * 0.63
-            glColor4f(1.0, 0.95, 0.6, 0.9)
-            glVertex3f(x + math.cos(a) * 0.5, 0.9 + (i * 0.17 + t * 0.3) % 1.6, z + math.sin(a) * 0.5)
+        for i in range(12):
+            a = t * 1.5 + i * 0.52
+            glColor4f(0.8, 0.9, 1.0, 0.9)
+            glVertex3f(x + math.cos(a) * 0.6, 0.9 + (i * 0.17 + t * 0.3) % 1.8, z + math.sin(a) * 0.6)
         glEnd()
     # Rayo de la furgoneta: se ve desde lejos (más fuerte cuando ya hay botín)
     x, z = level.SALIDA
@@ -557,7 +596,7 @@ def _dibujar_flecha(t):
 
 def iniciar():
     """Crea texturas, shader y display lists. Llamar una vez, con la ventana abierta."""
-    global _luces, _cielo, _ciudad, _mundo, _neon, _bolsa, _quadric
+    global _luces, _cielo, _ciudad, _mundo, _neon, _bolsa, _diamante, _quadric
     _luces = lights.crear()
     _crear_texturas()
     _quadric = gluNewQuadric()
@@ -567,6 +606,11 @@ def iniciar():
     _mundo = _lista(_mundo_opaco)
     _neon = _lista(_mundo_neon)
     _bolsa = _lista(_una_bolsa)
+    if os.path.exists(RUTA_DIAMANTE):
+        try:
+            _diamante = mesh.cargar(RUTA_DIAMANTE)
+        except Exception as error:      # si el OBJ falla, quedan las bolsas
+            print("Aviso: no se pudo cargar el diamante:", error)
 
 
 def _posicion_camara():
@@ -578,7 +622,7 @@ def _posicion_camara():
 
 def dibujar(t, tiene_botin):
     """Dibuja el mundo. Se llama con canvas.modo_3d() y la cámara ya aplicada.
-    t = segundos. Si tiene_botin, el dinero ya no está y hay alarma."""
+    t = segundos. Si tiene_botin, el diamante ya no está y hay alarma."""
     # Cielo: sin luz ni profundidad, centrado en la cámara para que parezca infinito
     ex, _, ez = _posicion_camara()
     glDisable(GL_DEPTH_TEST)
@@ -597,9 +641,14 @@ def dibujar(t, tiene_botin):
         _luces.usar(t, tiene_botin)
     glCallList(_mundo)
     if not tiene_botin:
-        if _luces:
-            _luces.brillo(0.55)
-        _dibujar_bolsas(t)
+        if _diamante:
+            if _luces:
+                _luces.brillo(0.6)      # brilla con luz propia, pero se ven las caras
+            _dibujar_diamante(t)
+        else:
+            if _luces:
+                _luces.brillo(0.55)
+            _dibujar_bolsas(t)
     if _luces:
         _luces.brillo(1.0)
     glCallList(_neon)

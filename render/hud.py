@@ -90,7 +90,7 @@ def _objetivo(reglas):
     if reglas.tiene_botin:
         texto, color = "2. ¡Escapa a la furgoneta!", config.TURQUESA
     else:
-        texto, color = "1. Toma el dinero de la bóveda", config.AMARILLO
+        texto, color = "1. Toma el diamante de la bóveda", config.AMARILLO
     cx = config.ANCHO / 2 - 40
     draw.rect(cx - 220, MARGEN, 440, 44, config.NEGRO, 0.6)
     _sombra(texto, cx, MARGEN + 22, 34, color, True)
@@ -135,13 +135,13 @@ def _minimapa(reglas, jugador, policias):
     draw.abanico([punta, izq, der], config.BLANCO)
 
     # Etiqueta del objetivo bajo el minimapa
-    nombre = "SALIDA" if reglas.tiene_botin else "BOTÍN"
+    nombre = "SALIDA" if reglas.tiene_botin else "DIAMANTE"
     _sombra(nombre, x0 + ancho / 2, y0 + alto + 14, 22, config.AMARILLO, True)
 
 
 def dibujar_hud(reglas, jugador, policias, mensaje="", dano=0.0, cerca_botin=False):
     """mensaje: texto temporal. dano: 0 a 1, intensidad del borde rojo al recibir un disparo.
-    cerca_botin: mostrar "E: tomar el dinero".
+    cerca_botin: mostrar "E: tomar el diamante".
     Muestra mira, balas, vida, ladrón actual, ladrones restantes, tiempo, objetivo y minimapa."""
     _borde_dano(dano)
     _mira()
@@ -155,7 +155,7 @@ def dibujar_hud(reglas, jugador, policias, mensaje="", dano=0.0, cerca_botin=Fal
     y = config.ALTO / 2 + 50
     if cerca_botin and not reglas.tiene_botin:
         draw.rect(config.ANCHO / 2 - 150, y - 20, 300, 40, config.NEGRO, 0.6)
-        _sombra("E: tomar el dinero", config.ANCHO / 2, y, 32, config.AMARILLO, True)
+        _sombra("E: tomar el diamante", config.ANCHO / 2, y, 32, config.AMARILLO, True)
         y += 50
     if mensaje:
         _sombra(mensaje, config.ANCHO / 2, y, 34, config.BLANCO, True)
