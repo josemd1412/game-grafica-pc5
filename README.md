@@ -6,9 +6,9 @@ Es un juego de disparos en 3D y en tercera persona, como GTA VI: la cámara va d
 
 ## La historia y el refrán
 
-Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y tienen que llegar a la furgoneta con el diamante.
+Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y huyen en la furgoneta con el diamante... hasta un **zoológico**, que tienen que cruzar a pie. Ahí descubren que **un tigre anda suelto** y los ataca.
 
-El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar, tres testigos solo vieron las máscaras y juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al diamante, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
+El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar por el zoológico con un tigre suelto, tres testigos juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al diamante, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
 
 ## Requisitos
 
@@ -50,6 +50,7 @@ Si PowerShell no deja activar el entorno, usa CMD.
 2. Empiezas en la entrada del banco. Rodea la pared que tienes enfrente, cruza el salón y entra a la **bóveda** por el aro de neón.
 3. Junto al diamante aparece "E: tomar el diamante". Pulsa `E`: suena la alarma y las luces de sirena se encienden.
 4. Sal a la calle por una de las puertas de abajo y llega a la **furgoneta** (tiene un rayo turquesa que se ve desde lejos).
+5. Apareces en el **zoológico**. Un tigre anda suelto: si te ve te persigue y da zarpazos. Cruza hasta el **portón de salida**, al fondo (también tiene un rayo de luz).
 
 El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arriba a la derecha).
 
@@ -62,6 +63,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | Disparos que aguanta un ladrón | 3 |
 | Disparos para derribar a un policía | 1 a la cabeza o 2 al cuerpo |
 | Policías | 3: uno en el salón, uno frente a la bóveda y uno en la calle |
+| Tigre (zoológico) | Aguanta 4 disparos (a la cabeza cuentan doble); es un poco más lento que tú; un zarpazo cada 1,2 s quita 1 de vida |
 | Visión del policía | 12 m, 90° en total, y ninguna pared en medio |
 | Disparo del policía | tras verte 1 s; luego uno cada 1,5 s; acierta el 70 % |
 | Tiempo | 3 minutos |
@@ -70,7 +72,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 - Un policía que te ve se detiene, te apunta y muestra un **"!"** rojo; en el minimapa su punto pasa de azul a rojo. Si le das al cuerpo y no cae, se gira hacia ti.
 - Cuando un ladrón cae, entra el siguiente por la puerta del banco con vida y balas llenas, y nadie le acierta durante 2 segundos. El diamante se conserva y los policías derribados no vuelven.
 - Sin balas todavía puedes escapar corriendo. No hace falta derribar a nadie.
-- **Ganas** si llegas a la furgoneta con el diamante.
+- **Ganas** si, con el diamante, llegas a la furgoneta y luego cruzas el zoológico hasta la salida.
 - **Pierdes** si caen los tres ladrones o se acaba el tiempo.
 
 ### Controles
@@ -92,7 +94,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 
 ```
 main.py            bucle principal (paso fijo de 1/60 s), teclado y mouse
-scenes.py          título, instrucciones, juego, derrota y zoológico; une lógica y dibujo
+scenes.py          título, instrucciones, juego (banco → zoológico), derrota y final; une lógica y dibujo
 game/              lógica: no importa pygame ni OpenGL
   config.py        números de las reglas, tamaños y colores
   level.py         mapa en rejilla, colisiones, línea de vista y rutas de patrulla
@@ -100,11 +102,12 @@ game/              lógica: no importa pygame ni OpenGL
   police.py        policías: patrulla, visión, disparo y vida
   shooting.py      rayo del disparo desde el hombro contra paredes y policías
   rules.py         balas, vida, ladrones, botín, tiempo, victoria y derrota
+  tiger.py         el tigre suelto: ronda, persigue rodeando paredes (BFS) y ataca
   transforms.py    matrices 3x3 de rotación y traslación (cola del tigre del zoológico 2D de respaldo)
 render/            dibujo: solo lee el estado
   canvas.py        ventana; modo 3D (perspectiva) y modo 2D (HUD y menús)
   camera.py        cámara en tercera persona con colisión y gluLookAt
-  world.py         banco, calle, cielo, diamante y furgoneta; texturas generadas
+  world.py         los dos escenarios (banco y zoológico); texturas generadas
   lights.py        shader GLSL: luz de Lambert, sirena y niebla
   actors.py        policías y ladrón con modelos OBJ animados por cuadros; cubos de respaldo
   mesh.py          cargador de mallas OBJ con texturas
@@ -151,7 +154,7 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 88 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
+Son 100 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
 ## Sprites y modelos
 
