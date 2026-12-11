@@ -1,0 +1,8 @@
+newmtl tigre_piel
+Ka 0.300 0.300 0.300
+Kd 1.000 1.000 1.000
+Ks 0.080 0.080 0.080
+Ns 10
+d 1.000
+map_Kd tigre_piel.png
+

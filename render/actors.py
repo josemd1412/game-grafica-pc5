@@ -10,6 +10,7 @@
 Si falta algún archivo se dibujan las figuras de cubos de antes (modelado jerárquico:
 cada parte es un cubo colocado con glTranslatef / glRotatef dentro de glPushMatrix).
 """
+import json
 import math
 import os
 
@@ -17,7 +18,7 @@ from OpenGL.GL import *
 
 from game import config
 from game.police import DURACION_DESTELLO
-from render import mesh
+from render import efectos, mesh
 
 _CARPETA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "assets", "modelos")
@@ -509,31 +510,130 @@ def dibujar_ladron(nombre, estado, t, x, z, yaw, color, y=0.0):
 
 
 # ---------------------------------------------------------------- tigre del zoológico
+#
+# Animación por cuadros (como el policía): cada cuadro es un OBJ de assets/modelos/tigre_anim/
+# grabado en su display list. Elegir el cuadro es la lógica de animacion_tigre.py:
+#   rondar -> caminar, perseguir -> correr, atacar -> atacar (sincronizado con el zarpazo),
+#   recién herido -> herido, muerto -> caer (queda el último cuadro), sin moverse -> quieto.
 
-_ESCALA_TIGRE = 1.3        # tigre.obj mide 2.2 m de largo: así impone
-_DURACION_TUMBARSE = 0.6   # segundos que tarda en caer de lado
-_SEGUNDOS_TIGRE = 4.0      # luego deja de dibujarse
-_DURACION_ZARPAZO = 0.5    # cuánto dura el salto (zarpazo va de ~esto a 0)
+_CARPETA_TIGRE = os.path.join(_CARPETA, "tigre_anim")
+_SEGUNDOS_TIGRE = 4.0      # muerto: luego deja de dibujarse
 _NARANJA = config.NARANJA_TIGRE
-_tigre = None              # Malla o False (cubos)
+# Respaldo si falta el JSON: cuadros, cuadros por segundo y si se repite
+_ANIM_TIGRE = {
+    "quieto": {"cuadros": 6, "fps": 6, "bucle": True},
+    "caminar": {"cuadros": 8, "fps": 9.6, "bucle": True},
+    "correr": {"cuadros": 8, "fps": 9.8, "bucle": True},
+    "atacar": {"cuadros": 8, "fps": 12, "bucle": False},
+    "herido": {"cuadros": 4, "fps": 12, "bucle": False},
+    "caer": {"cuadros": 8, "fps": 10, "bucle": False},
+}
+_POR_ESTADO = {"rondar": "caminar", "perseguir": "correr", "atacar": "atacar"}
+_tigre = None              # {"caminar": [Malla...], ...} o {} (faltan: cubos)
+# Datos que actualizar_efectos_tigre guarda por tigre (id): velocidad y temporizadores
+_seguimiento = {}
 
 
-def _modelo_tigre():
+def _modelos_tigre():
+    """Carga una sola vez los 42 cuadros. Si falta alguno, {} y se dibujan cubos."""
     global _tigre
     if _tigre is None:
-        _tigre = False
-        ruta = os.path.join(_CARPETA, "tigre", "tigre.obj")
-        if os.path.exists(ruta):
-            try:
-                _tigre = mesh.cargar(ruta)
-            except Exception as error:
-                print("No se pudo cargar el tigre:", error)
+        _tigre = {}
+        try:
+            with open(os.path.join(_CARPETA_TIGRE, "tigre_animaciones.json"),
+                      encoding="utf-8") as archivo:
+                _ANIM_TIGRE.update(json.load(archivo)["animaciones"])
+            cuadros = {}
+            for anim, datos in _ANIM_TIGRE.items():
+                cuadros[anim] = mesh.cargar_animacion(_CARPETA_TIGRE, "tigre_" + anim)
+                if len(cuadros[anim]) != datos["cuadros"]:
+                    raise FileNotFoundError("faltan cuadros de " + anim)
+            _tigre = cuadros
+        except Exception as error:
+            print("No se pudo cargar el tigre animado:", error)
     return _tigre
 
 
-def _piso_tigre(t, vivo):
-    """Sombra alargada (un disco escalado en x) y brillo naranja tenue a sus pies.
-    glPushAttrib guarda blend, textura y máscara de profundidad, y glPopAttrib las devuelve."""
+def _indice(anim, t):
+    """Cuadro que toca t segundos después de empezar la animación."""
+    d = _ANIM_TIGRE[anim]
+    i = int(t * d["fps"])
+    if d["bucle"]:
+        return i % d["cuadros"]
+    return min(i, d["cuadros"] - 1)        # sin bucle: se queda en el último
+
+
+def _duracion(anim):
+    d = _ANIM_TIGRE[anim]
+    return d["cuadros"] / d["fps"]
+
+
+def _t_desde_zarpazo(tigre):
+    """Segundos desde el último zarpazo (el enfriamiento empieza lleno al golpear)."""
+    return config.TIGRE_SEGUNDOS_ENTRE_ZARPAZOS - tigre.enfriamiento
+
+
+def _cuadro_tigre(tigre):
+    """(animación, índice de cuadro) según el estado del tigre."""
+    if not tigre.vivo:
+        return "caer", _indice("caer", tigre.tiempo_caido)
+    if tigre.herido < _duracion("herido"):
+        return "herido", _indice("herido", tigre.herido)
+    anim = _POR_ESTADO.get(tigre.estado, "quieto")
+    if anim == "atacar":
+        t = _t_desde_zarpazo(tigre)
+        if t >= _duracion("atacar"):       # entre zarpazos espera quieto
+            return "quieto", _indice("quieto", tigre.t_estado)
+        return "atacar", _indice("atacar", t)
+    velocidad = _seguimiento.get(id(tigre), {}).get("velocidad")
+    if velocidad is not None and velocidad < 0.05:
+        return "quieto", _indice("quieto", tigre.t_estado)
+    return anim, _indice(anim, tigre.t_estado)
+
+
+def actualizar_efectos_tigre(tigre, dt):
+    """Lanza los efectos del tigre (llamar en cada paso, después de mover al tigre):
+    fx_zarpazo delante desde el cuadro 3 de 'atacar', fx_polvo en las patas al correr
+    y fx_huella de vez en cuando al caminar. También mide su velocidad (para 'quieto')."""
+    datos = _seguimiento.setdefault(id(tigre), {"x": tigre.x, "z": tigre.z, "velocidad": 0.0,
+                                                "t_zarpazo": 99.0, "polvo": 0.0,
+                                                "huella": 0.0, "pie": 1})
+    if dt > 0:
+        datos["velocidad"] = math.hypot(tigre.x - datos["x"], tigre.z - datos["z"]) / dt
+    datos["x"], datos["z"] = tigre.x, tigre.z
+    if not tigre.vivo:
+        return
+    # Hacia dónde mira (yaw 0 = +x, 90 = +z) y su costado
+    fx, fz = math.cos(math.radians(tigre.yaw)), math.sin(math.radians(tigre.yaw))
+    px, pz = -fz, fx
+
+    # Zarpazo: cuando el tiempo desde el golpe cruza el cuadro 3 de 'atacar'
+    t_z = _t_desde_zarpazo(tigre)
+    inicio = 2 / _ANIM_TIGRE["atacar"]["fps"]
+    if tigre.estado == "atacar" and datos["t_zarpazo"] < inicio <= t_z:
+        efectos.lanzar("fx_zarpazo", tigre.x + fx * 1.3, 1.0, tigre.z + fz * 1.3, 1.5, 6 / 18)
+    datos["t_zarpazo"] = t_z
+
+    moviendo = datos["velocidad"] > 0.3
+    # Polvo en las patas traseras al correr, cada 0.25 s
+    datos["polvo"] -= dt
+    if tigre.estado == "perseguir" and moviendo and datos["polvo"] <= 0:
+        datos["polvo"] = 0.25
+        lado = datos["pie"] = -datos["pie"]
+        efectos.lanzar("fx_polvo", tigre.x - fx * 0.8 + px * 0.25 * lado, 0.25,
+                       tigre.z - fz * 0.8 + pz * 0.25 * lado, 0.8, 0.6)
+    # Huellas de vez en cuando (una pata cada 0.9 s), se borran en 6 s
+    datos["huella"] -= dt
+    if moviendo and datos["huella"] <= 0:
+        datos["huella"] = 0.9
+        lado = datos["pie"] = -datos["pie"]
+        efectos.lanzar("fx_huella", tigre.x + fx * 0.6 + px * 0.2 * lado, 0.012,
+                       tigre.z + fz * 0.6 + pz * 0.2 * lado, 0.32, 6.0,
+                       suelo=True, yaw=tigre.yaw)
+
+
+def _aro_tigre(t):
+    """Aro naranja tenue a sus pies (para verlo de lejos). glPushAttrib guarda el estado."""
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glDisable(GL_TEXTURE_2D)
     glDisable(GL_LIGHTING)
@@ -542,45 +642,11 @@ def _piso_tigre(t, vivo):
     glDepthMask(GL_FALSE)
     glPushMatrix()
     glScalef(1.7, 1, 0.75)                 # el cuerpo es largo en x
-    _disco(0.0, 0.85, (0, 0, 0), 0.45, y=0.015)
-    if vivo:
-        pulso = 0.22 + 0.08 * math.sin(t * 4)
-        _disco(0.0, 1.05, _NARANJA, pulso * 0.5, y=0.012)    # resplandor
-        _disco(0.95, 1.05, _NARANJA, pulso, y=0.02)          # aro
+    pulso = 0.22 + 0.08 * math.sin(t * 4)
+    _disco(0.95, 1.05, _NARANJA, pulso, y=0.02)
     glPopMatrix()
     glPopAttrib()
     glColor4f(1, 1, 1, 1)
-
-
-def _pose_tigre_anim(tigre, t):
-    """Animación procedural: solo traslaciones y rotaciones sobre el modelo estático.
-    Se aplica dentro del sistema del tigre (mira a +x, y arriba)."""
-    if not tigre.vivo:
-        # Se tumba de lado: rota sobre su eje largo (x) y sube lo justo para no hundirse
-        p = min(tigre.tiempo_caido / _DURACION_TUMBARSE, 1.0)
-        p = p * p * (3 - 2 * p)
-        glTranslatef(0, 0.21 * _ESCALA_TIGRE * p, 0)
-        glRotatef(90 * p, 1, 0, 0)
-        return
-    if tigre.zarpazo > 0:
-        # Embiste: avanza un poco y levanta la parte delantera girando sobre las patas traseras
-        u = min(tigre.zarpazo / _DURACION_ZARPAZO, 1.0)    # 1 al empezar, 0 al terminar
-        salto = math.sin(math.pi * (1 - u))
-        glTranslatef(0.6 * salto, 0, 0)
-        glTranslatef(-1.0, 0, 0)               # pivote: las patas traseras
-        glRotatef(28 * salto, 0, 0, 1)         # +z levanta el frente (+x)
-        glTranslatef(1.0, 0, 0)
-        return
-    if tigre.estado == "perseguir" or tigre.estado == "atacar":
-        fase = t * 11.0                        # trote rápido
-        glTranslatef(0, 0.09 * abs(math.sin(fase)), 0)
-        glRotatef(-7, 0, 0, 1)                 # inclinado hacia delante
-        glRotatef(4 * math.sin(2 * fase), 0, 0, 1)
-        glRotatef(2 * math.sin(fase), 1, 0, 0)
-    else:                                      # rondar: paso lento
-        fase = t * 4.0
-        glTranslatef(0, 0.03 * abs(math.sin(fase)), 0)
-        glRotatef(1.5 * math.sin(2 * fase), 0, 0, 1)   # cabeceo leve
 
 
 def _tigre_cubos():
@@ -602,21 +668,22 @@ def _tigre_cubos():
 
 def dibujar_tigre(tigre, t):
     """En el mundo (cámara ya aplicada). Pies en (tigre.x, 0, tigre.z), mirando a tigre.yaw
-    (0 = +x, 90 = +z). Ronda con paso lento, persigue trotando, embiste si tigre.zarpazo > 0;
-    muerto se tumba de lado según tigre.tiempo_caido y a los 4 s deja de dibujarse."""
+    (0 = +x, 90 = +z). Elige el cuadro con _cuadro_tigre; muerto se desploma y a los 4 s
+    deja de dibujarse. Sin los OBJ, dibuja el tigre de cubos."""
     if not tigre.vivo and tigre.tiempo_caido >= _SEGUNDOS_TIGRE:
         return
+    efectos.sombra(tigre.x, tigre.z, 1.4)
     glPushMatrix()
     glTranslatef(tigre.x, 0, tigre.z)
     glRotatef(-tigre.yaw, 0, 1, 0)         # el modelo mira a +x
-    _piso_tigre(t, tigre.vivo)
-    _pose_tigre_anim(tigre, t)
-    glScalef(_ESCALA_TIGRE, _ESCALA_TIGRE, _ESCALA_TIGRE)
-    malla = _modelo_tigre()
-    if malla:
+    if tigre.vivo:
+        _aro_tigre(t)
+    cuadros = _modelos_tigre()
+    if cuadros:
+        anim, i = _cuadro_tigre(tigre)
         _encender_luz()
         _encender_niebla()
-        malla.dibujar()
+        cuadros[anim][i].dibujar()         # escala 1.0: ya mide lo real
         glDisable(GL_FOG)
         _apagar_luz()
     else:

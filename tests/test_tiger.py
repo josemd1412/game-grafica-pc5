@@ -106,6 +106,24 @@ class TestTigre(unittest.TestCase):
             self.assertFalse(t.actualizar(DT, jx, jz))
         self.assertGreater(math.hypot(jx - t.x, jz - t.z), config.TIGRE_ALCANCE)
 
+    def test_herido_se_activa_y_cuenta(self):
+        t = Tigre(*level.centro(7, 16))
+        self.assertGreater(t.herido, 1.0)          # nunca recibió: grande
+        t.recibir(False)
+        self.assertEqual(t.herido, 0.0)
+        simular(t, 0.5, *level.INICIO)
+        self.assertAlmostEqual(t.herido, 0.5, delta=0.05)
+
+    def test_t_estado_se_reinicia_al_cambiar(self):
+        x, z = level.centro(7, 16)
+        t = Tigre(x, z)
+        simular(t, 1.0, *level.INICIO)             # lejos: ronda
+        self.assertEqual(t.estado, "rondar")
+        self.assertAlmostEqual(t.t_estado, 1.0, delta=0.05)
+        simular(t, 0.1, x + 1.0, z)                # al alcance: ataca
+        self.assertEqual(t.estado, "atacar")
+        self.assertLess(t.t_estado, 0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

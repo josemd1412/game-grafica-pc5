@@ -24,7 +24,7 @@ import random
 from game import config, level, police, rules, shooting
 from game.tiger import Tigre
 from game.player import Jugador
-from render import actors, camera, canvas, draw, hud, text, textures, world, zoo
+from render import actors, camera, canvas, draw, efectos, hud, text, textures, world, zoo
 
 SEGUNDOS_MENSAJE = 3.0
 SEGUNDOS_INVULNERABLE = 2.0      # al entrar un ladrón nuevo nadie le acierta
@@ -194,6 +194,7 @@ class EscenaJuego:
         self.espera_salida = 0.0          # > 0 tras el primer Esc
         self.tigre = Tigre(*level.TIGRE)  # suelto en el zoológico; no puede cruzar el portón
         self.cartel = 0.0                 # segundos que queda el cartel "ZOOLÓGICO"
+        efectos.limpiar()                 # sin efectos de la partida anterior
 
     def avisar(self, texto):
         self.mensaje = texto
@@ -236,6 +237,9 @@ class EscenaJuego:
             self._disparar()
         self._botin_y_salida(acciones)
         self._policias(dt)
+        efectos.actualizar(dt)
+        if self.tigre:
+            actors.actualizar_efectos_tigre(self.tigre, dt)
         self.reglas.actualizar(dt)
 
         if self.reglas.estado == "ganado":
@@ -367,6 +371,7 @@ class EscenaJuego:
                 estado = "quieto"          # en el aire no mueve las piernas
             actors.dibujar_ladron(ladron["nombre"], estado, self.t, j.x, j.z, j.cuerpo,
                                   ladron["color"], j.y)
+        efectos.dibujar()                  # sprites transparentes: después de los actores
 
         canvas.modo_2d()
         j = self.jugador
