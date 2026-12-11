@@ -75,7 +75,7 @@ ESCENARIOS = {
             "#,,,,,,,,,,,,,#",  # 18 salida al fondo
             "###############",  # 19
         ],
-        "inicio": centro(7, 1),
+        "inicio": centro(7, 3),    # con espacio detrás para la cámara
         "yaw_inicio": 90.0,        # mirando hacia el fondo (+z)
         "botin": None,             # el diamante ya lo llevan
         "salida": centro(7, 18),   # la puerta de salida del zoológico

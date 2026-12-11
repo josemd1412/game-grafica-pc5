@@ -7,10 +7,12 @@ from game import config, level
 class Jugador:
     """x, z (metros), yaw, pitch (grados; pitch positivo = mirar arriba)."""
 
-    def __init__(self, x=level.INICIO[0], z=level.INICIO[1], yaw=level.YAW_INICIO):
-        self.x = x
-        self.z = z
-        self.yaw = yaw
+    def __init__(self, x=None, z=None, yaw=None):
+        # Sin datos, aparece en el inicio del escenario ACTUAL (banco o zoológico).
+        # Se lee aquí y no en la firma: los valores por defecto de Python se fijan una sola vez.
+        self.x = level.INICIO[0] if x is None else x
+        self.z = level.INICIO[1] if z is None else z
+        self.yaw = level.YAW_INICIO if yaw is None else yaw
         self.pitch = 0.0
 
     def mirar(self, dx_raton, dy_raton):

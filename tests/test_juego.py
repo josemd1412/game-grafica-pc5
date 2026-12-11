@@ -38,6 +38,8 @@ class TestJuego(unittest.TestCase):
         self.assertEqual(level.ESCENARIO, "zoo")
         self.assertEqual(juego.policias, [])
         self.assertIsNotNone(juego.tigre)
+        # El ladrón aparece en la entrada del zoológico, lejos del tigre
+        self.assertEqual((juego.jugador.x, juego.jugador.z), level.INICIO)
         # En la salida del zoológico: ganan
         juego.jugador.x, juego.jugador.z = level.SALIDA
         self.assertIsInstance(paso(juego), scenes.EscenaZoo)

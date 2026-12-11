@@ -162,6 +162,66 @@ def _crear_texturas():
     _tex["techo"] = _a_textura(_tex_techo())
     _tex["ventanas"] = _a_textura(_tex_ventanas())
     _tex["blanco"] = _a_textura(np.full((4, 4, 3), 255, dtype=np.uint8))
+    # Zoológico (después de las del banco, para que las del banco no cambien)
+    _tex["pasto"] = _a_textura(_tex_pasto())
+    _tex["camino"] = _a_textura(_tex_camino())
+    _tex["concreto"] = _a_textura(_tex_concreto())
+    _tex["seto"] = _a_textura(_tex_seto())
+    _tex["ladrillo_zoo"] = _a_textura(_tex_ladrillo_zoo())
+
+
+def _tex_pasto():
+    """Pasto: verde con manchas y briznas más claras."""
+    img = _base((70, 135, 60), 10)
+    for y, x in np.random.randint(0, 256, (2500, 2)):
+        img[y:y + 3, x] += np.random.choice((-30, 30))
+    return _fin(img)
+
+
+def _tex_camino():
+    """Camino de adoquines de tierra: piedras redondeadas con junta oscura."""
+    img = _base((150, 118, 85), 6)
+    for fila in range(0, 256, 32):
+        desfase = 16 if (fila // 32) % 2 else 0
+        for col in range(-32, 256, 32):
+            x0 = col + desfase
+            a, b = max(x0, 0), min(x0 + 32, 256)
+            if a < b:
+                img[fila:fila + 32, a:b] *= random.uniform(0.85, 1.12)
+            if 0 <= x0 < 256:
+                img[fila:fila + 32, x0:x0 + 3] = (85, 65, 50)
+        img[fila:fila + 3, :] = (85, 65, 50)
+    return _fin(img)
+
+
+def _tex_concreto():
+    img = _base((150, 148, 158), 8)
+    img[:, 0:3] *= 0.7
+    img[0:3, :] *= 0.7
+    return _fin(img)
+
+
+def _tex_seto():
+    img = _base((45, 105, 50), 14)
+    for y, x in np.random.randint(0, 252, (1500, 2)):
+        img[y:y + 4, x:x + 4] += np.random.choice((-25, 25))
+    return _fin(img)
+
+
+def _tex_ladrillo_zoo():
+    """Ladrillo rojizo del muro del zoológico."""
+    img = _base((150, 72, 55), 5)
+    for fila in range(0, 256, 32):
+        desfase = 32 if (fila // 32) % 2 else 0
+        for col in range(-64, 256, 64):
+            x0 = col + desfase
+            a, b = max(x0, 0), min(x0 + 64, 256)
+            if a < b:
+                img[fila:fila + 32, a:b] *= random.uniform(0.8, 1.15)
+            if 0 <= x0 < 256:
+                img[fila:fila + 32, x0:x0 + 3] = (70, 55, 55)
+        img[fila:fila + 3, :] = (70, 55, 55)
+    return _fin(img)
 
 
 # ---------------------------------------------------------------- dibujo de piezas
@@ -390,6 +450,275 @@ def _mundo_neon():
     _farolas_neon()
 
 
+# ---------------------------------------------------------------- construcción del zoológico
+
+HIERRO = (55, 52, 70)          # barrotes y rejas
+CONCRETO = (150, 148, 160)
+JAULA_TIGRE = (6, 7, 8, 9)     # columnas 6-8, filas 7-9: la jaula abierta (de ahí salió)
+FILA_SETOS = 15
+PUERTA_COLUMNAS = (6, 7, 8)    # el portón de entrada (fila 0) y el de salida (última fila)
+ALTO_MURO = 1.2                # muro de ladrillo bajo del borde, con reja encima
+ALTO_REJA = 2.7
+
+
+def _borde(c, f):
+    return c == 0 or f == 0 or c == level.COLUMNAS - 1 or f == level.FILAS - 1
+
+
+def _en_porton(c, f):
+    """Casillas del borde donde va un portón (no llevan muro)."""
+    return f in (0, level.FILAS - 1) and c in PUERTA_COLUMNAS
+
+
+def _caras_libres(c, f):
+    """Las caras de la casilla (c, f) que dan a una casilla libre: ((x, z) inicio, (x, z) fin, normal)."""
+    x0, x1, z0, z1 = c * C, (c + 1) * C, f * C, (f + 1) * C
+    caras = []
+    for dc, df, p, n in ((0, -1, ((x0, z0), (x1, z0)), (0, 0, -1)),
+                         (0, 1, ((x0, z1), (x1, z1)), (0, 0, 1)),
+                         (-1, 0, ((x0, z0), (x0, z1)), (-1, 0, 0)),
+                         (1, 0, ((x1, z0), (x1, z1)), (1, 0, 0))):
+        vc, vf = c + dc, f + df
+        if 0 <= vc < level.COLUMNAS and 0 <= vf < level.FILAS and not _es_pared(vc, vf):
+            caras.append((p, n))
+    return caras
+
+
+def _barrotes(p0, p1, y0, y1, paso, grosor=0.05):
+    """Barrotes verticales (cajas finas) a lo largo del segmento p0 -> p1, con un riel arriba."""
+    largo = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    n = max(1, int(largo / paso))
+    for i in range(n + 1):
+        k = i / n
+        x, z = p0[0] + (p1[0] - p0[0]) * k, p0[1] + (p1[1] - p0[1]) * k
+        _caja(x - grosor, y0, z - grosor, x + grosor, y1, z + grosor, HIERRO, abajo=False)
+    g = grosor * 1.6
+    for y in (y1 - 0.12, y0 + 0.9 if y1 - y0 > 1.5 else y0):   # riel de arriba y uno a media altura
+        _caja(min(p0[0], p1[0]) - g, y, min(p0[1], p1[1]) - g,
+              max(p0[0], p1[0]) + g, y + 0.1, max(p0[1], p1[1]) + g, HIERRO)
+
+
+def _tipo_casilla_zoo(c, f):
+    """Qué suelo lleva una casilla libre del zoológico."""
+    if (c, f) in ((7, 8), (7, 9)) or level.MAPA[f][c] == "," and all(
+            _es_pared(c + dc, f + df) for dc, df in ((0, -1), (0, 1), (-1, 0), (1, 0))):
+        return "concreto"           # piso de las jaulas
+    if c == 7 or f in (2, 6, 10, 14, 17):
+        return "camino"
+    return "pasto"
+
+
+def _zoo_suelo():
+    """Pasto, caminos de adoquín y piso de concreto en las jaulas; afuera, pasto oscuro."""
+    for nombre in ("pasto", "camino", "concreto"):
+        glBindTexture(GL_TEXTURE_2D, _tex[nombre])
+        for f in range(level.FILAS):
+            for c in range(level.COLUMNAS):
+                if level.MAPA[f][c] != "#" and _tipo_casilla_zoo(c, f) == nombre:
+                    x0, z0 = c * C, f * C
+                    _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C),
+                            (0, 1, 0))
+    # El camino sigue por los portones de entrada y salida
+    glBindTexture(GL_TEXTURE_2D, _tex["camino"])
+    for f in (0, level.FILAS - 1):
+        x0, z0 = 7 * C, f * C
+        _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C), (0, 1, 0))
+    # Terreno de afuera, un poco más abajo para que no pelee con el suelo del zoológico
+    glBindTexture(GL_TEXTURE_2D, _tex["pasto"])
+    a = 120.0
+    _cuadro((-a, -0.02, -a), (a, -0.02, -a), (a, -0.02, a), (-a, -0.02, a), (0, 1, 0),
+            (90, 80, 110), ((0, 0), (60, 0), (60, 60), (0, 60)))
+
+
+def _zoo_muros():
+    """Borde: muro de ladrillo bajo con reja alta. Setos verdes. Jaulas: base de concreto y barrotes."""
+    for f in range(level.FILAS):
+        for c in range(level.COLUMNAS):
+            if not _es_pared(c, f):
+                continue
+            x0, x1, z0, z1 = c * C, (c + 1) * C, f * C, (f + 1) * C
+            caras = _caras_libres(c, f)
+            if _borde(c, f):
+                if _en_porton(c, f):
+                    continue
+                glBindTexture(GL_TEXTURE_2D, _tex["ladrillo_zoo"])
+                for (p0, p1), n in caras:
+                    _cuadro((p0[0], 0, p0[1]), (p1[0], 0, p1[1]), (p1[0], ALTO_MURO, p1[1]),
+                            (p0[0], ALTO_MURO, p0[1]), n, uv=((0, 0), (1, 0), (1, 0.4), (0, 0.4)))
+                glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+                _cuadro((x0, ALTO_MURO, z0), (x1, ALTO_MURO, z0), (x1, ALTO_MURO, z1),
+                        (x0, ALTO_MURO, z1), (0, 1, 0), (95, 70, 80))
+                for (p0, p1), n in caras:
+                    _barrotes(p0, p1, ALTO_MURO, ALTO_REJA, 0.3)
+            elif f == FILA_SETOS:
+                glBindTexture(GL_TEXTURE_2D, _tex["seto"])
+                _caja(x0 + 0.05, 0, z0 + 0.15, x1 - 0.05, 1.9, z1 - 0.15, (255, 255, 255), abajo=False)
+            else:
+                # Jaula: base de concreto y barrotes en cada cara visible, con techo de rejas
+                glBindTexture(GL_TEXTURE_2D, _tex["concreto"])
+                _caja(x0, 0, z0, x1, 0.45, z1, (255, 255, 255), abajo=False)
+                glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+                for (p0, p1), n in caras:
+                    _barrotes(p0, p1, 0.45, 2.9, 0.2)
+                for k in range(5):      # techo de rejas sobre la casilla
+                    x = x0 + (k + 0.5) * C / 5
+                    _caja(x - 0.04, 2.8, z0, x + 0.04, 2.88, z1, HIERRO)
+
+
+def _zoo_puerta_rota():
+    """La jaula del tigre: la puerta (una reja) arrancada y tirada en el camino, y paja adentro."""
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    x, z = 7 * C, 10 * C      # borde de abajo de la jaula, casilla de la puerta
+    glPushMatrix()
+    glTranslatef(x + 0.2, 0.05, z + 0.3)
+    glRotatef(25, 0, 1, 0)
+    glRotatef(-82, 1, 0, 0)   # casi acostada en el suelo
+    _caja(0, 0, -0.04, 1.8, 0.08, 0.04, HIERRO)          # marco
+    _caja(0, 2.2, -0.04, 1.8, 2.28, 0.04, HIERRO)
+    for i in range(8):
+        bx = 0.1 + i * 0.23
+        largo = 2.28 if i not in (3, 4) else 1.3          # dos barrotes partidos
+        _caja(bx - 0.03, 0, -0.03, bx + 0.03, largo, 0.03, HIERRO)
+    glPopMatrix()
+    # Un barrote doblado colgando en el hueco
+    _caja(x + 0.1, 0.45, z - 0.06, x + 0.18, 2.6, z + 0.02, HIERRO)
+    _caja(x + 0.1, 0.45, z, x + 0.7, 0.53, z + 0.08, HIERRO)
+    # Paja dentro de la jaula
+    rnd = random.Random(5)
+    for _ in range(40):
+        px, pz = rnd.uniform(7 * C + 0.1, 8 * C - 0.1), rnd.uniform(8 * C + 0.1, 10 * C - 0.4)
+        a = rnd.uniform(0, math.pi)
+        dx, dz = math.cos(a) * 0.25, math.sin(a) * 0.25
+        _cuadro((px - dx, 0.02, pz - dz), (px + dx, 0.02, pz + dz), (px + dx + 0.04, 0.02, pz + dz + 0.04),
+                (px - dx + 0.04, 0.02, pz - dz + 0.04), (0, 1, 0), (210, 175, 90))
+
+
+ARBOLES = ((1, 1), (13, 1), (1, 8), (13, 8), (5, 9), (9, 9), (1, 17), (13, 17), (3, 16), (11, 16))
+ARBUSTOS = ((1, 6), (13, 6), (1, 10), (13, 10), (5, 3), (9, 3), (5, 13), (9, 13), (1, 14), (13, 14),
+            (6, 15), (8, 15))
+
+
+def _cerca_del_muro(c, f, cuanto):
+    """Corre la decoración hacia el muro más cercano para que no estorbe en el camino."""
+    x, z = (c + 0.5) * C, (f + 0.5) * C
+    if c == 1:
+        x -= cuanto
+    elif c == level.COLUMNAS - 2:
+        x += cuanto
+    if f == 1:
+        z -= cuanto
+    elif f == level.FILAS - 2:
+        z += cuanto
+    return x, z
+
+
+def _zoo_plantas():
+    """Árboles (tronco + copa de esferas) y arbustos, con gluSphere y gluCylinder."""
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    rnd = random.Random(9)
+    for c, f in ARBOLES:
+        x, z = _cerca_del_muro(c, f, 0.5)
+        alto = rnd.uniform(2.6, 3.4)
+        glColor3ub(95, 62, 45)
+        glNormal3f(0, 1, 0)
+        glPushMatrix()
+        glTranslatef(x, 0, z)
+        glRotatef(-90, 1, 0, 0)
+        gluCylinder(_quadric, 0.18, 0.12, alto, 10, 1)
+        glPopMatrix()
+        for dx, dy, dz, r in ((0, 0, 0, 1.1), (0.5, -0.35, 0.2, 0.8), (-0.45, -0.3, -0.25, 0.8),
+                              (0.1, 0.55, -0.1, 0.75)):
+            verde = rnd.choice(((60, 130, 60), (45, 115, 70), (75, 140, 55)))
+            glColor3ub(*verde)
+            glPushMatrix()
+            glTranslatef(x + dx, alto + dy, z + dz)
+            gluSphere(_quadric, r, 14, 10)
+            glPopMatrix()
+    for c, f in ARBUSTOS:
+        x, z = _cerca_del_muro(c, f, 0.55)
+        for dx, dz, r in ((0, 0, 0.5), (0.35, 0.2, 0.35), (-0.3, -0.2, 0.38)):
+            glColor3ub(*rnd.choice(((50, 120, 55), (70, 135, 60))))
+            glPushMatrix()
+            glTranslatef(x + dx, r * 0.6, z + dz)
+            glScalef(1.0, 0.75, 1.0)
+            gluSphere(_quadric, r, 12, 8)
+            glPopMatrix()
+
+
+def _zoo_portones():
+    """Pilares y arco de la entrada (fila 0) y de la salida (portón abierto en level.SALIDA)."""
+    glBindTexture(GL_TEXTURE_2D, _tex["ladrillo_zoo"])
+    for f in (0, level.FILAS - 1):
+        z0, z1 = f * C, (f + 1) * C
+        # Muro bajo en las casillas a los lados del camino (columnas 6 y 8)
+        for c in (6, 8):
+            x0 = c * C + (0.0 if c == 6 else 0.6)
+            _caja(x0, 0, z0 + 0.6, x0 + C - 0.6, ALTO_MURO, z1 - 0.6, (255, 255, 255), 0.5)
+        # Pilares y viga del arco
+        for x in (7 * C - 0.6, 8 * C):
+            _caja(x, 0, z0 + 0.4, x + 0.6, 3.6, z1 - 0.4, (255, 255, 255), 1.0)
+        _caja(7 * C - 0.6, 3.6, z0 + 0.5, 8 * C + 0.6, 4.2, z1 - 0.5, (255, 255, 255), 1.0)
+    # Salida: hojas del portón abiertas hacia afuera
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    zs = (level.FILAS - 1) * C + C / 2
+    for x, signo in ((7 * C, -1), (8 * C, 1)):
+        _barrotes((x, zs), (x + signo * 0.6, zs + 0.8), 0.0, 2.4, 0.2, 0.035)
+    _barrotes((7 * C, 1.0), (8 * C, 1.0), 0.0, 2.4, 0.2, 0.035)     # la entrada queda cerrada
+    # Letrero de la entrada: tablero oscuro sobre el arco
+    _caja(7 * C - 1.6, 4.2, 0.8, 8 * C + 1.6, 5.4, 1.2, (40, 26, 60))
+
+
+def _letra(segmentos, x, y, z, alto=0.8, ancho=0.55, g=0.1):
+    """Dibuja una letra con cajas, mirando a +z. segmentos: lista de (x0, y0, x1, y1) en 0..1."""
+    for sx0, sy0, sx1, sy1 in segmentos:
+        _caja(x + sx0 * ancho - g / 2, y + sy0 * alto - g / 2, z,
+              x + sx1 * ancho + g / 2, y + sy1 * alto + g / 2, z + 0.08, config.AMARILLO)
+
+
+def _zoo_neon():
+    """Lo que brilla: letrero "ZOO", luces del portón de salida y faroles."""
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    # "ZOO" en el tablero. Se mira desde el parque (hacia -z): la derecha es +x.
+    y, z = 4.4, 1.2
+    x = 7 * C - 0.1          # centrado sobre el camino (columna 7)
+    _letra([(0, 1, 1, 1), (0, 0, 1, 0)], x, y, z)
+    for k in range(6):                       # diagonal en escalones
+        px, py = 1 - (k + 0.5) / 6, (k + 0.5) / 6
+        _caja(x + px * 0.55 - 0.07, y + (1 - py) * 0.8 - 0.07, z,
+              x + px * 0.55 + 0.07, y + (1 - py) * 0.8 + 0.07, z + 0.08, config.AMARILLO)
+    o = [(0, 0, 1, 0), (0, 1, 1, 1), (0, 0, 0, 1), (1, 0, 1, 1)]
+    _letra(o, x + 0.8, y, z)
+    _letra(o, x + 1.6, y, z)
+    # Salida: franja turquesa en el arco y en los pilares
+    zs0, zs1 = (level.FILAS - 1) * C + 0.45, level.FILAS * C - 0.45
+    _caja(7 * C - 0.65, 3.75, zs0, 8 * C + 0.65, 3.95, zs1, config.TURQUESA)
+    for x in (7 * C - 0.65, 8 * C + 0.55):
+        _caja(x, 0.3, zs0, x + 0.1, 3.6, zs1, config.TURQUESA)
+    # Faroles
+    for c, f in FAROLES_ZOO:
+        px, pz = _cerca_del_muro(c, f, 0.6)
+        _caja(px - 0.22, 2.6, pz - 0.22, px + 0.22, 2.8, pz + 0.22, config.AMARILLO)
+
+
+FAROLES_ZOO = ((1, 3), (13, 3), (1, 12), (13, 12), (6, 17), (8, 17))
+
+
+def _zoo_faroles():
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    for c, f in FAROLES_ZOO:
+        x, z = _cerca_del_muro(c, f, 0.6)
+        _caja(x - 0.07, 0, z - 0.07, x + 0.07, 2.6, z + 0.07, (30, 24, 44))
+
+
+def _zoo_opaco():
+    _zoo_suelo()
+    _zoo_muros()
+    _zoo_puerta_rota()
+    _zoo_plantas()
+    _zoo_portones()
+    _zoo_faroles()
+
+
 # ---------------------------------------------------------------- cielo
 
 def _color_cielo(e):
@@ -523,7 +852,7 @@ def _dibujar_brillos(t, tiene_botin):
     glDisable(GL_TEXTURE_2D)
     glDepthMask(GL_FALSE)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE)
-    if not tiene_botin:
+    if not tiene_botin and level.BOTIN is not None:
         x, z = level.BOTIN
         pulso = 0.5 + 0.5 * math.sin(t * 3)
         r, g, b = AZUL_DIAMANTE
@@ -603,14 +932,28 @@ def iniciar():
     gluQuadricNormals(_quadric, GLU_SMOOTH)
     _cielo = _lista(_domo)
     _ciudad = _lista(_ciudad_lejana)
-    _mundo = _lista(_mundo_opaco)
-    _neon = _lista(_mundo_neon)
     _bolsa = _lista(_una_bolsa)
     if os.path.exists(RUTA_DIAMANTE):
         try:
             _diamante = mesh.cargar(RUTA_DIAMANTE)
         except Exception as error:      # si el OBJ falla, quedan las bolsas
             print("Aviso: no se pudo cargar el diamante:", error)
+    preparar()
+
+
+def preparar():
+    """Reconstruye las display lists del escenario actual (level.ESCENARIO).
+    Llamar después de level.cambiar(); borra las listas del escenario anterior."""
+    global _mundo, _neon
+    for lista in (_mundo, _neon):
+        if lista is not None:
+            glDeleteLists(lista, 1)
+    if level.ESCENARIO == "zoo":
+        _mundo = _lista(_zoo_opaco)
+        _neon = _lista(_zoo_neon)
+    else:
+        _mundo = _lista(_mundo_opaco)
+        _neon = _lista(_mundo_neon)
 
 
 def _posicion_camara():
@@ -622,7 +965,9 @@ def _posicion_camara():
 
 def dibujar(t, tiene_botin):
     """Dibuja el mundo. Se llama con canvas.modo_3d() y la cámara ya aplicada.
-    t = segundos. Si tiene_botin, el diamante ya no está y hay alarma."""
+    t = segundos. Si tiene_botin, el diamante ya no está y hay alarma.
+    En el zoológico no hay diamante ni sirenas: solo el escenario y la luz de la salida."""
+    zoo = level.ESCENARIO == "zoo"
     # Cielo: sin luz ni profundidad, centrado en la cámara para que parezca infinito
     ex, _, ez = _posicion_camara()
     glDisable(GL_DEPTH_TEST)
@@ -638,9 +983,9 @@ def dibujar(t, tiene_botin):
     # Mundo con luz
     glEnable(GL_TEXTURE_2D)
     if _luces:
-        _luces.usar(t, tiene_botin)
+        _luces.usar(t, tiene_botin and not zoo)
     glCallList(_mundo)
-    if not tiene_botin:
+    if not tiene_botin and level.BOTIN is not None:
         if _diamante:
             if _luces:
                 _luces.brillo(0.6)      # brilla con luz propia, pero se ven las caras
@@ -657,7 +1002,7 @@ def dibujar(t, tiene_botin):
         glUseProgram(0)
 
     # Luces que se suman (halo y rayo)
-    _dibujar_brillos(t, tiene_botin)
+    _dibujar_brillos(t, tiene_botin or zoo)
 
     # Dejar el estado limpio para el resto del juego
     glUseProgram(0)
