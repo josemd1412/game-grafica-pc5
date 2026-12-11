@@ -505,3 +505,120 @@ def dibujar_ladron(nombre, estado, t, x, z, yaw, color):
         _ladron_cubos(estado, t, color)
     glPopMatrix()
     glColor3f(1, 1, 1)
+
+
+# ---------------------------------------------------------------- tigre del zoológico
+
+_ESCALA_TIGRE = 1.3        # tigre.obj mide 2.2 m de largo: así impone
+_DURACION_TUMBARSE = 0.6   # segundos que tarda en caer de lado
+_SEGUNDOS_TIGRE = 4.0      # luego deja de dibujarse
+_DURACION_ZARPAZO = 0.5    # cuánto dura el salto (zarpazo va de ~esto a 0)
+_NARANJA = config.NARANJA_TIGRE
+_tigre = None              # Malla o False (cubos)
+
+
+def _modelo_tigre():
+    global _tigre
+    if _tigre is None:
+        _tigre = False
+        ruta = os.path.join(_CARPETA, "tigre", "tigre.obj")
+        if os.path.exists(ruta):
+            try:
+                _tigre = mesh.cargar(ruta)
+            except Exception as error:
+                print("No se pudo cargar el tigre:", error)
+    return _tigre
+
+
+def _piso_tigre(t, vivo):
+    """Sombra alargada (un disco escalado en x) y brillo naranja tenue a sus pies.
+    glPushAttrib guarda blend, textura y máscara de profundidad, y glPopAttrib las devuelve."""
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+    glDisable(GL_TEXTURE_2D)
+    glDisable(GL_LIGHTING)
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDepthMask(GL_FALSE)
+    glPushMatrix()
+    glScalef(1.7, 1, 0.75)                 # el cuerpo es largo en x
+    _disco(0.0, 0.85, (0, 0, 0), 0.45, y=0.015)
+    if vivo:
+        pulso = 0.22 + 0.08 * math.sin(t * 4)
+        _disco(0.0, 1.05, _NARANJA, pulso * 0.5, y=0.012)    # resplandor
+        _disco(0.95, 1.05, _NARANJA, pulso, y=0.02)          # aro
+    glPopMatrix()
+    glPopAttrib()
+    glColor4f(1, 1, 1, 1)
+
+
+def _pose_tigre_anim(tigre, t):
+    """Animación procedural: solo traslaciones y rotaciones sobre el modelo estático.
+    Se aplica dentro del sistema del tigre (mira a +x, y arriba)."""
+    if not tigre.vivo:
+        # Se tumba de lado: rota sobre su eje largo (x) y sube lo justo para no hundirse
+        p = min(tigre.tiempo_caido / _DURACION_TUMBARSE, 1.0)
+        p = p * p * (3 - 2 * p)
+        glTranslatef(0, 0.21 * _ESCALA_TIGRE * p, 0)
+        glRotatef(90 * p, 1, 0, 0)
+        return
+    if tigre.zarpazo > 0:
+        # Embiste: avanza un poco y levanta la parte delantera girando sobre las patas traseras
+        u = min(tigre.zarpazo / _DURACION_ZARPAZO, 1.0)    # 1 al empezar, 0 al terminar
+        salto = math.sin(math.pi * (1 - u))
+        glTranslatef(0.6 * salto, 0, 0)
+        glTranslatef(-1.0, 0, 0)               # pivote: las patas traseras
+        glRotatef(28 * salto, 0, 0, 1)         # +z levanta el frente (+x)
+        glTranslatef(1.0, 0, 0)
+        return
+    if tigre.estado == "perseguir" or tigre.estado == "atacar":
+        fase = t * 11.0                        # trote rápido
+        glTranslatef(0, 0.09 * abs(math.sin(fase)), 0)
+        glRotatef(-7, 0, 0, 1)                 # inclinado hacia delante
+        glRotatef(4 * math.sin(2 * fase), 0, 0, 1)
+        glRotatef(2 * math.sin(fase), 1, 0, 0)
+    else:                                      # rondar: paso lento
+        fase = t * 4.0
+        glTranslatef(0, 0.03 * abs(math.sin(fase)), 0)
+        glRotatef(1.5 * math.sin(2 * fase), 0, 0, 1)   # cabeceo leve
+
+
+def _tigre_cubos():
+    """Respaldo si falta tigre.obj: tigre de cubos naranja (mismo tamaño, mira a +x)."""
+    negro = (40, 25, 20)
+    _parte((0, 0.5, 0), (0.42, 0.36, 1.3), _NARANJA)               # tronco
+    for x in (-0.35, 0.0, 0.35):                                    # rayas
+        _parte((x, 0.69, 0), (0.43, 0.02, 0.08), negro)
+    _parte((0.75, 0.6, 0), (0.34, 0.32, 0.32), _NARANJA)           # cabeza
+    _parte((0.93, 0.55, 0), (0.2, 0.14, 0.08), (255, 235, 210))    # hocico
+    for z in (-0.09, 0.09):
+        _parte((0.92, 0.66, z), (0.05, 0.05, 0.02), _AMARILLO)     # ojos
+        _parte((0.72, 0.8, z), (0.07, 0.08, 0.07), _NARANJA)       # orejas
+    for x in (-0.5, 0.5):                                           # patas
+        for z in (-0.14, 0.14):
+            _parte((x, 0.18, z), (0.12, 0.36, 0.12), _NARANJA)
+    _parte((-0.85, 0.62, 0), (0.07, 0.07, 0.5), _NARANJA, 35)       # cola
+
+
+def dibujar_tigre(tigre, t):
+    """En el mundo (cámara ya aplicada). Pies en (tigre.x, 0, tigre.z), mirando a tigre.yaw
+    (0 = +x, 90 = +z). Ronda con paso lento, persigue trotando, embiste si tigre.zarpazo > 0;
+    muerto se tumba de lado según tigre.tiempo_caido y a los 4 s deja de dibujarse."""
+    if not tigre.vivo and tigre.tiempo_caido >= _SEGUNDOS_TIGRE:
+        return
+    glPushMatrix()
+    glTranslatef(tigre.x, 0, tigre.z)
+    glRotatef(-tigre.yaw, 0, 1, 0)         # el modelo mira a +x
+    _piso_tigre(t, tigre.vivo)
+    _pose_tigre_anim(tigre, t)
+    glScalef(_ESCALA_TIGRE, _ESCALA_TIGRE, _ESCALA_TIGRE)
+    malla = _modelo_tigre()
+    if malla:
+        _encender_luz()
+        _encender_niebla()
+        malla.dibujar()
+        glDisable(GL_FOG)
+        _apagar_luz()
+    else:
+        _tigre_cubos()
+    glPopMatrix()
+    glColor3f(1, 1, 1)
