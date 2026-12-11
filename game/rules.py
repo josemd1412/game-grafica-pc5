@@ -9,6 +9,7 @@ class Reglas:
     ladron: índice en config.LADRONES del ladrón actual (0, 1, 2)
     balas, vida: del ladrón actual
     tiene_botin: bool
+    escenario: "banco" | "zoo". Al salir del banco con el diamante se pasa al zoológico.
     ladrones_restantes: int, incluye al actual (3 al empezar)
     Cuando la partida terminó, nada cambia.
     """
@@ -21,6 +22,7 @@ class Reglas:
         self.balas = config.BALAS_POR_LADRON
         self.vida = config.VIDA_LADRON
         self.tiene_botin = False
+        self.escenario = "banco"
         self.ladrones_restantes = len(config.LADRONES)
 
     def _terminada(self):
@@ -59,11 +61,15 @@ class Reglas:
         self.tiene_botin = True
 
     def llegar_salida(self):
-        """Gana solo si tiene el botín."""
-        if self._terminada():
-            return
-        if self.tiene_botin:
-            self.estado = "ganado"
+        """En el banco, con el botín, pasan al zoológico. En el zoológico, se gana.
+        Devuelve True si se cambió de escenario."""
+        if self._terminada() or not self.tiene_botin:
+            return False
+        if self.escenario == "banco":
+            self.escenario = "zoo"
+            return True
+        self.estado = "ganado"
+        return False
 
     def actualizar(self, dt):
         """Descuenta el tiempo; en 0 se pierde."""

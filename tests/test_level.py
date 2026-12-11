@@ -38,5 +38,25 @@ class PruebasNivel(unittest.TestCase):
         self.assertFalse(level.hay_linea_de_vista(level.centro(7, 8), level.centro(7, 10)))
 
 
+    def test_zoo_alcanzable_y_libre(self):
+        level.cambiar("zoo")
+        try:
+            for p in (level.INICIO, level.SALIDA, level.TIGRE):
+                self.assertFalse(level.choca(*p, config.RADIO_JUGADOR), p)
+            vistos = {casilla(level.INICIO)}
+            cola = deque(vistos)
+            while cola:
+                c, f = cola.popleft()
+                for n in ((c + 1, f), (c - 1, f), (c, f + 1), (c, f - 1)):
+                    if n not in vistos and not level.es_pared(*level.centro(*n)):
+                        vistos.add(n)
+                        cola.append(n)
+            self.assertIn(casilla(level.SALIDA), vistos)
+            self.assertIn(casilla(level.TIGRE), vistos)
+            self.assertFalse(level.cerca_botin(*level.INICIO))
+        finally:
+            level.cambiar("banco")
+
+
 if __name__ == "__main__":
     unittest.main()

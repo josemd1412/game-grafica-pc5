@@ -66,3 +66,14 @@ LADO_CAMARA = 0.55           # metros a la derecha (hombro derecho)
 DISTANCIA_APUNTANDO = 1.6    # al apuntar la cámara se acerca...
 LADO_APUNTANDO = 0.7         # ...y se pega más al hombro
 MARGEN_CAMARA = 0.2          # distancia mínima a paredes, suelo y techo
+
+# Tigre del zoológico (segundo escenario)
+TIGRE_VIDA = 4                 # disparos al cuerpo (a la cabeza cuentan doble)
+TIGRE_VELOCIDAD = 3.4          # algo más lento que el jugador: se puede escapar
+TIGRE_VELOCIDAD_RONDAR = 1.2
+TIGRE_VISION = 14.0
+TIGRE_ALCANCE = 1.6
+TIGRE_SEGUNDOS_ENTRE_ZARPAZOS = 1.2
+TIGRE_RADIO = 0.6              # para el disparo: cilindro del cuerpo
+TIGRE_ALTURA = 1.2
+TIGRE_ALTURA_CABEZA = 0.8
