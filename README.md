@@ -84,7 +84,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | `E` | Tomar el dinero |
 | `Enter` | Avanzar en el título y las instrucciones; jugar otra vez en las pantallas finales |
 | `R` | Reiniciar. En plena partida hay que pulsarla **dos veces** en menos de 2 segundos (está junto a la `E`); en las pantallas finales basta una |
-| `Esc` | Salir del juego |
+| `Esc` | Salir del juego (en plena partida, dos veces en menos de 2 s) |
 
 ## Estructura del código
 

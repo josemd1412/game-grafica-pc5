@@ -102,8 +102,25 @@ class TestJuego(unittest.TestCase):
 
     def test_r_en_pantallas_finales_reinicia(self):
         for final in (scenes.EscenaZoo(), scenes.EscenaDerrota("x")):
-            self.assertIsInstance(paso(final, "reiniciar"), scenes.EscenaJuego)
+            # Las primeras 2 s se ignora R, para no saltarse el final sin verlo
+            self.assertIs(paso(final, "reiniciar"), final)
+            final.t = 3
             self.assertIs(paso(final), final)
+            self.assertIsInstance(paso(final, "reiniciar"), scenes.EscenaJuego)
+
+    def test_esc_en_partida_pide_confirmar(self):
+        juego = scenes.EscenaJuego(azar=nunca)
+        self.assertFalse(juego.quiere_salir())
+        self.assertIn("Esc", juego.mensaje)
+        self.assertTrue(juego.quiere_salir())
+
+    def test_salida_sin_dinero_avisa(self):
+        juego = scenes.EscenaJuego(azar=nunca)
+        juego.policias = []
+        juego.jugador.x, juego.jugador.z = level.SALIDA
+        paso(juego)
+        self.assertEqual(juego.reglas.estado, "jugando")
+        self.assertIn("dinero", juego.mensaje)
 
     def test_cuatro_disparos_gastan_tres_balas(self):
         juego = scenes.EscenaJuego(azar=nunca)

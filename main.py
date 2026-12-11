@@ -76,7 +76,10 @@ def main():
         acumulado += min(reloj.tick(config.FPS) / 1000, MAXIMO_FOTOGRAMA)
         mantenidas = leer_entrada(pulsadas)
         if "salir" in pulsadas:
-            break
+            # En plena partida, Esc pide confirmación; en los menús sale directo
+            if not hasattr(escena, "quiere_salir") or escena.quiere_salir():
+                break
+            pulsadas.discard("salir")
 
         # Movimiento del mouse desde el fotograma anterior (solo cuenta si está capturado)
         dx, dy = pygame.mouse.get_rel()

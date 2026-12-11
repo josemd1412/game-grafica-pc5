@@ -138,7 +138,7 @@ class EscenaInstrucciones:
             ("Clic izquierdo", "disparar"),
             ("E", "tomar el dinero"),
             ("Flechas", "moverse y girar"),
-            ("R dos veces / Esc", "reiniciar / salir"),
+            ("R / Esc dos veces", "reiniciar / salir"),
         ]
         for i, (tecla, accion) in enumerate(controles):
             columna, fila = i % 2, i // 2
@@ -168,10 +168,19 @@ class EscenaJuego:
         self.mensaje = ""
         self.tiempo_mensaje = 0.0
         self.espera_reinicio = 0.0        # > 0 tras la primera R
+        self.espera_salida = 0.0          # > 0 tras el primer Esc
 
     def avisar(self, texto):
         self.mensaje = texto
         self.tiempo_mensaje = SEGUNDOS_MENSAJE
+
+    def quiere_salir(self):
+        """Esc dos veces seguidas sale (una sola podría ser para soltar el mouse)."""
+        if self.espera_salida > 0:
+            return True
+        self.espera_salida = SEGUNDOS_CONFIRMAR_REINICIO
+        self.avisar("Pulsa Esc otra vez para salir")
+        return False
 
     def actualizar(self, acciones, dt):
         # R dos veces seguidas reinicia (una sola podría ser un error al buscar la E)
@@ -183,6 +192,7 @@ class EscenaJuego:
 
         self.t += dt
         self.espera_reinicio = max(0.0, self.espera_reinicio - dt)
+        self.espera_salida = max(0.0, self.espera_salida - dt)
         self.retroceso = max(0.0, self.retroceso - dt * 4)
         self.dano = max(0.0, self.dano - dt * 1.5)
         self.invulnerable = max(0.0, self.invulnerable - dt)
@@ -220,7 +230,10 @@ class EscenaJuego:
 
     def _disparar(self):
         if not self.reglas.disparar():
-            self.avisar("Sin balas: ¡corre a la furgoneta!")
+            if self.reglas.tiene_botin:
+                self.avisar("Sin balas: ¡corre a la furgoneta!")
+            else:
+                self.avisar("Sin balas: ¡esquívalos!")
             return
         self.retroceso = 1.0
         j = self.jugador
@@ -240,8 +253,11 @@ class EscenaJuego:
         if "tomar" in acciones and not self.reglas.tiene_botin and level.cerca_botin(j.x, j.z):
             self.reglas.tomar_botin()
             self.avisar("¡Alarma! Escapa a la furgoneta")
-        if self.reglas.tiene_botin and level.en_salida(j.x, j.z):
-            self.reglas.llegar_salida()
+        if level.en_salida(j.x, j.z):
+            if self.reglas.tiene_botin:
+                self.reglas.llegar_salida()
+            elif self.tiempo_mensaje == 0:
+                self.avisar("Primero toma el dinero de la bóveda")
 
     def _policias(self, dt):
         j = self.jugador
@@ -289,7 +305,8 @@ class EscenaFinal:
 
     def actualizar(self, acciones, dt):
         self.t += dt
-        if "reiniciar" in acciones or "confirmar" in acciones:
+        # Las primeras 2 s se ignoran las teclas, para no saltarse el final sin verlo
+        if self.t > 2 and ("reiniciar" in acciones or "confirmar" in acciones):
             return EscenaJuego()
         return self
 

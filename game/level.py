@@ -42,7 +42,7 @@ def centro(columna, fila):
 
 
 INICIO = centro(7, 12)       # donde entra cada ladrón
-YAW_INICIO = -90.0           # mirando hacia la bóveda
+YAW_INICIO = -125.0          # mirando al salón en diagonal (de frente hay una pared)
 BOTIN = centro(7, 1)         # el dinero
 SALIDA = centro(12, 17)      # la furgoneta
 RUTAS = [                    # una patrulla por policía, se recorre en ciclo
