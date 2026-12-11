@@ -2,6 +2,8 @@
 
     python main.py
 """
+import os
+
 import pygame
 
 import scenes
@@ -28,6 +30,7 @@ PULSADAS = {
     pygame.K_RETURN: "confirmar", pygame.K_KP_ENTER: "confirmar",
     pygame.K_r: "reiniciar",
     pygame.K_ESCAPE: "salir",
+    pygame.K_m: "musica",
 }
 
 
@@ -65,8 +68,36 @@ def simular(escena, mantenidas, pulsadas, raton, acumulado):
     return escena, raton, acumulado
 
 
+MUSICA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "audio", "musica.mp3")
+VOLUMEN = 0.45
+
+
+def iniciar_musica():
+    """Música de fondo en bucle. Si la computadora no tiene audio, el juego sigue sin ella."""
+    try:
+        pygame.mixer.init()
+        pygame.mixer.music.load(MUSICA)
+        pygame.mixer.music.set_volume(VOLUMEN)
+        pygame.mixer.music.play(-1)          # -1: se repite sin fin
+        return True
+    except (pygame.error, FileNotFoundError) as error:
+        print("Sin música:", error)
+        return False
+
+
+def alternar_musica():
+    """La tecla M silencia o vuelve a encender la música."""
+    if not pygame.mixer.get_init():
+        return
+    if pygame.mixer.music.get_volume() > 0:
+        pygame.mixer.music.set_volume(0)
+    else:
+        pygame.mixer.music.set_volume(VOLUMEN)
+
+
 def main():
     canvas.iniciar_ventana()
+    iniciar_musica()
     world.iniciar()                  # texturas, shader y display lists (necesita la ventana)
     reloj = pygame.time.Clock()
     escena = scenes.EscenaTitulo()
@@ -78,6 +109,9 @@ def main():
     while True:
         acumulado += min(reloj.tick(config.FPS) / 1000, MAXIMO_FOTOGRAMA)
         mantenidas = leer_entrada(pulsadas)
+        if "musica" in pulsadas:
+            alternar_musica()
+            pulsadas.discard("musica")
         if "salir" in pulsadas:
             # En plena partida, Esc pide confirmación; en los menús sale directo
             if not hasattr(escena, "quiere_salir") or escena.quiere_salir():

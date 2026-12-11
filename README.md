@@ -89,6 +89,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 | `Enter` | Avanzar en el título y las instrucciones; jugar otra vez en las pantallas finales |
 | `R` | Reiniciar. En plena partida hay que pulsarla **dos veces** en menos de 2 segundos (está junto a la `E`); en las pantallas finales basta una |
 | `Esc` | Salir del juego (en plena partida, dos veces en menos de 2 s) |
+| `M` | Silenciar o volver a poner la música |
 
 ## Estructura del código
 
@@ -171,5 +172,7 @@ Modelos 3D, convertidos con Blender para este juego:
 - [CJ_Animated Gta Character Rigged Game Ready](https://sketchfab.com/3d-models/cj-animated-gta-character-rigged-game-ready-fb56820f65cb4c79824d65ed18aad2f3), de PreciousBrow5463, [CC-BY 4.0](http://creativecommons.org/licenses/by/4.0/).
 
 - Policía: *The Amazing Spider-Man 2* (móvil), Gameloft. Revólver Colt Python y joya azul: *Resident Evil: Deadly Silence* (DS), Capcom. Tigre: *Ōkami HD*, Capcom. Obtenidos de The Models Resource.
+
+- Música de fondo: "Flower In A Hurricane", de Justice, Tame Impala y SZA.
 
 Proyecto fan académico, sin fines comerciales y de uso privado para el curso. Los personajes y modelos son propiedad de Rockstar Games, Gameloft/Marvel y Capcom.
