@@ -1,0 +1,329 @@
+"""Escenas del juego, en este orden:
+
+    EscenaTitulo -> EscenaInstrucciones -> EscenaJuego -> EscenaZoo     (ganas)
+                                                       -> EscenaDerrota (pierdes)
+
+Cada escena tiene:
+
+    actualizar(acciones, dt) -> la escena que sigue (normalmente ella misma)
+    dibujar()
+    captura_raton: True si el mouse debe quedar encerrado (solo en el juego)
+
+`acciones` (clase Acciones) la arma main.py:
+    mantenidas:  "adelante", "atras", "izquierda", "derecha",
+                 "girar_izquierda", "girar_derecha" (flechas, por si el mouse no sirve)
+    de un golpe: "disparar", "tomar", "confirmar", "reiniciar"
+    acciones.raton = (dx, dy) que se movió el mouse
+
+Importar este archivo no dibuja nada: OpenGL solo se usa dentro de dibujar().
+"""
+import math
+import os
+import random
+
+from game import config, level, police, rules, shooting
+from game.player import Jugador
+from render import actors, camera, canvas, draw, hud, text, textures, world, zoo
+
+SEGUNDOS_MENSAJE = 3.0
+SEGUNDOS_INVULNERABLE = 2.0      # al entrar un ladrón nuevo nadie le acierta
+SEGUNDOS_CONFIRMAR_REINICIO = 2.0  # en el juego, R se pulsa dos veces (está junto a E)
+VELOCIDAD_GIRO = 120.0           # grados por segundo al girar con las flechas
+
+CARPETA_SPRITES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "assets", "sprites")
+GRIS = (180, 172, 205)
+PANEL = (45, 31, 82)
+
+
+class Acciones:
+    """Lo que el jugador pidió en un paso: nombres de acciones y el movimiento del mouse."""
+
+    def __init__(self, nombres=(), raton=(0, 0)):
+        self.nombres = set(nombres)
+        self.raton = raton
+
+    def __contains__(self, nombre):
+        # Permite escribir: if "disparar" in acciones
+        return nombre in self.nombres
+
+
+def sprite_ladron(indice):
+    """Textura del sprite del ladrón (textures la guarda en caché)."""
+    nombre = config.LADRONES[indice]["nombre"]
+    return textures.cargar(os.path.join(CARPETA_SPRITES, nombre + ".png"))
+
+
+def _sombra(texto, x, y, tam, color, centrado=True):
+    """Texto con sombra negra, para que se lea sobre cualquier fondo."""
+    text.escribir(texto, x + 2, y + 2, tam, config.NEGRO, centrado)
+    text.escribir(texto, x, y, tam, color, centrado)
+
+
+# --------------------------------------------------------------- pantallas de menú
+
+class EscenaTitulo:
+    captura_raton = False
+
+    def __init__(self):
+        self.t = 0.0
+
+    def actualizar(self, acciones, dt):
+        self.t += dt
+        if "confirmar" in acciones:
+            return EscenaInstrucciones()
+        return self
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        canvas.modo_2d()
+        cx = config.ANCHO / 2
+
+        _sombra("TRES BALAS", cx, 140, 120, config.NARANJA_TIGRE)
+        _sombra("Tres personas hacen un tigre", cx, 225, 40, config.BLANCO)
+
+        # Los tres ladrones, cada uno sobre un círculo de su color
+        for i, ladron in enumerate(config.LADRONES):
+            x = cx + (i - 1) * 200
+            salto = 6 * abs(math.sin(self.t * 3 + i))     # rebotan por turnos
+            draw.circulo(x, 380, 78, ladron["color"], 0.25)
+            draw.sprite(sprite_ladron(i), x, 370 - salto, 0, 150)
+            _sombra(ladron["titulo"], x, 480, 36, ladron["color"])
+
+        # Parpadea para que se note que hay que pulsar Enter
+        if int(self.t * 2) % 2 == 0:
+            _sombra("Pulsa Enter", cx, 570, 40, config.AMARILLO)
+
+
+class EscenaInstrucciones:
+    """Una sola pantalla con todo lo necesario para jugar."""
+    captura_raton = False
+
+    def actualizar(self, acciones, dt):
+        if "confirmar" in acciones:
+            return EscenaJuego()
+        return self
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        canvas.modo_2d()
+        cx = config.ANCHO / 2
+
+        _sombra("CÓMO SE JUEGA", cx, 45, 56, config.NARANJA_TIGRE)
+        _sombra("Tres ladrones con máscara de tigre asaltan un banco.", cx, 92, 30, GRIS)
+
+        # Objetivo en dos pasos
+        draw.rect(60, 118, config.ANCHO - 120, 84, PANEL)
+        text.escribir("1. Toma el dinero de la bóveda (tecla E)", 85, 130, 34, config.AMARILLO)
+        text.escribir("2. Escapa a la furgoneta", 85, 166, 34, config.TURQUESA)
+
+        # Reglas
+        x, y = 85, 225
+        reglas = [
+            ("Tienes 3 ladrones con 3 balas cada uno. Si cae uno, entra el siguiente.",
+             config.BLANCO),
+            ("3 policías: 1 tiro en la cabeza o 2 al cuerpo los derriba.", config.AZUL_POLICIA),
+            ("Pierdes si caen los tres ladrones o pasan 3 minutos.", config.ROJO_ALERTA),
+        ]
+        for linea, color in reglas:
+            text.escribir(linea, x, y, 30, color)
+            y += 36
+
+        # Controles en dos columnas
+        draw.rect(60, 345, config.ANCHO - 120, 190, PANEL)
+        text.escribir("CONTROLES", 85, 357, 30, config.ROSA)
+        controles = [
+            ("Mouse", "mirar"),
+            ("W A S D", "moverse"),
+            ("Clic izquierdo", "disparar"),
+            ("E", "tomar el dinero"),
+            ("Flechas", "moverse y girar"),
+            ("R dos veces / Esc", "reiniciar / salir"),
+        ]
+        for i, (tecla, accion) in enumerate(controles):
+            columna, fila = i % 2, i // 2
+            tx = 85 + columna * 410
+            ty = 395 + fila * 44
+            text.escribir(tecla, tx, ty, 30, config.AMARILLO)
+            text.escribir(accion, tx + 190, ty, 30, config.BLANCO)
+
+        _sombra("Enter para empezar", cx, 585, 44, config.AMARILLO)
+
+
+# --------------------------------------------------------------- el juego
+
+class EscenaJuego:
+    captura_raton = True
+
+    def __init__(self, azar=random.random):
+        self.jugador = Jugador()
+        self.reglas = rules.Reglas()
+        self.policias = police.crear_policias()
+        self.azar = azar                  # las pruebas lo fijan para que no sea al azar
+        self.t = 0.0                      # segundos de partida (animaciones)
+        self.paso = 0.0                   # avanza al caminar: balanceo de la pistola
+        self.retroceso = 0.0              # 1 al disparar, baja a 0
+        self.dano = 0.0                   # 1 al recibir un disparo, baja a 0
+        self.invulnerable = 0.0           # segundos sin recibir daño
+        self.mensaje = ""
+        self.tiempo_mensaje = 0.0
+        self.espera_reinicio = 0.0        # > 0 tras la primera R
+
+    def avisar(self, texto):
+        self.mensaje = texto
+        self.tiempo_mensaje = SEGUNDOS_MENSAJE
+
+    def actualizar(self, acciones, dt):
+        # R dos veces seguidas reinicia (una sola podría ser un error al buscar la E)
+        if "reiniciar" in acciones:
+            if self.espera_reinicio > 0:
+                return EscenaJuego(self.azar)
+            self.espera_reinicio = SEGUNDOS_CONFIRMAR_REINICIO
+            self.avisar("Pulsa R otra vez para reiniciar")
+
+        self.t += dt
+        self.espera_reinicio = max(0.0, self.espera_reinicio - dt)
+        self.retroceso = max(0.0, self.retroceso - dt * 4)
+        self.dano = max(0.0, self.dano - dt * 1.5)
+        self.invulnerable = max(0.0, self.invulnerable - dt)
+        self.tiempo_mensaje = max(0.0, self.tiempo_mensaje - dt)
+        if self.tiempo_mensaje == 0:
+            self.mensaje = ""
+
+        self._mirar_y_moverse(acciones, dt)
+        if "disparar" in acciones:
+            self._disparar()
+        self._botin_y_salida(acciones)
+        self._policias(dt)
+        self.reglas.actualizar(dt)
+
+        if self.reglas.estado == "ganado":
+            return EscenaZoo()
+        if self.reglas.estado == "perdido":
+            return EscenaDerrota(self.reglas.motivo)
+        return self
+
+    def _mirar_y_moverse(self, acciones, dt):
+        j = self.jugador
+        j.mirar(*acciones.raton)
+        # Respaldo sin mouse: las flechas izquierda/derecha giran
+        if "girar_izquierda" in acciones:
+            j.yaw -= VELOCIDAD_GIRO * dt
+        if "girar_derecha" in acciones:
+            j.yaw += VELOCIDAD_GIRO * dt
+
+        adelante = ("adelante" in acciones) - ("atras" in acciones)
+        lado = ("derecha" in acciones) - ("izquierda" in acciones)
+        j.mover(adelante, lado, dt)
+        if adelante or lado:
+            self.paso += dt * 10
+
+    def _disparar(self):
+        if not self.reglas.disparar():
+            self.avisar("Sin balas: ¡corre a la furgoneta!")
+            return
+        self.retroceso = 1.0
+        j = self.jugador
+        policia, en_cabeza = shooting.disparo(j.x, j.z, j.yaw, j.pitch, self.policias)
+        if policia is None:
+            return
+        policia.recibir(en_cabeza)
+        if en_cabeza:
+            self.avisar("¡En la cabeza!")
+        elif not policia.vivo:
+            self.avisar("Policía abatido")
+        else:
+            self.avisar("¡Le diste! Uno más y cae")
+
+    def _botin_y_salida(self, acciones):
+        j = self.jugador
+        if "tomar" in acciones and not self.reglas.tiene_botin and level.cerca_botin(j.x, j.z):
+            self.reglas.tomar_botin()
+            self.avisar("¡Alarma! Escapa a la furgoneta")
+        if self.reglas.tiene_botin and level.en_salida(j.x, j.z):
+            self.reglas.llegar_salida()
+
+    def _policias(self, dt):
+        j = self.jugador
+        for p in self.policias:
+            acerto = p.actualizar(dt, j.x, j.z, self.azar)
+            if acerto and self.invulnerable == 0 and self.reglas.estado == "jugando":
+                self._recibir_disparo()
+
+    def _recibir_disparo(self):
+        self.dano = 1.0
+        anterior = self.reglas.ladron
+        cayo = self.reglas.recibir_disparo()
+        if cayo and self.reglas.estado == "jugando":
+            # Entra el siguiente ladrón por la puerta del banco
+            self.jugador = Jugador()
+            self.invulnerable = SEGUNDOS_INVULNERABLE
+            self.avisar("Cayó %s. Ahora juega %s" % (
+                config.LADRONES[anterior]["titulo"],
+                config.LADRONES[self.reglas.ladron]["titulo"]))
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        canvas.modo_3d()
+        camera.aplicar(self.jugador)
+        world.dibujar(self.t, self.reglas.tiene_botin)
+        for p in self.policias:
+            actors.dibujar_policia(p, self.t)
+        color = config.LADRONES[self.reglas.ladron]["color"]
+        actors.dibujar_pistola(self.retroceso, color, self.paso)
+
+        canvas.modo_2d()
+        j = self.jugador
+        hud.dibujar_hud(self.reglas, j, self.policias, self.mensaje, self.dano,
+                        level.cerca_botin(j.x, j.z))
+
+
+# --------------------------------------------------------------- finales
+
+class EscenaFinal:
+    """Base de las pantallas finales: R (o Enter) juega de nuevo. Esc sale (main.py)."""
+    captura_raton = False
+
+    def __init__(self):
+        self.t = 0.0
+
+    def actualizar(self, acciones, dt):
+        self.t += dt
+        if "reiniciar" in acciones or "confirmar" in acciones:
+            return EscenaJuego()
+        return self
+
+
+class EscenaZoo(EscenaFinal):
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        canvas.modo_2d()
+        zoo.dibujar_zoo(self.t)
+
+
+class EscenaDerrota(EscenaFinal):
+    def __init__(self, motivo):
+        super().__init__()
+        self.motivo = motivo
+
+    def dibujar(self):
+        canvas.limpiar(config.FONDO)
+        canvas.modo_2d()
+        cx = config.ANCHO / 2
+
+        # Luces de sirena que se alternan arriba
+        rojo_encendido = int(self.t * 3) % 2 == 0
+        draw.rect(0, 0, cx, 18, config.ROJO_ALERTA, 0.9 if rojo_encendido else 0.25)
+        draw.rect(cx, 0, cx, 18, config.AZUL_POLICIA, 0.25 if rojo_encendido else 0.9)
+
+        _sombra("ATRAPADOS", cx, 130, 110, config.ROJO_ALERTA)
+        _sombra(self.motivo, cx, 215, 44, config.BLANCO)
+
+        # Los tres ladrones, tenues: el golpe salió mal
+        for i, ladron in enumerate(config.LADRONES):
+            x = cx + (i - 1) * 180
+            draw.sprite(sprite_ladron(i), x, 360, 0, 130, 0.45)
+            _sombra(ladron["titulo"], x, 445, 32, GRIS)
+
+        _sombra("Nadie vio ningún tigre.", cx, 505, 34, config.NARANJA_TIGRE)
+        _sombra("R: intentar de nuevo     Esc: salir", cx, 580, 36, config.AMARILLO)

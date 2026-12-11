@@ -1,24 +1,100 @@
-"""Punto de entrada. Provisional: prueba la ventana 3D y el mouse (la tarea T07 lo completa)."""
+"""Tres Balas: abre la ventana, lee teclado y mouse, y ejecuta la escena actual.
+
+    python main.py
+"""
 import pygame
 
+import scenes
 from game import config
-from render import canvas
+from render import canvas, world
+
+PASO = 1 / 60          # la simulación siempre avanza en pasos de este tamaño
+MAXIMO_FOTOGRAMA = 0.25  # si la ventana se congela, el juego no da un salto enorme
+
+# Teclas que valen mientras estén apretadas
+MANTENIDAS = {
+    pygame.K_w: "adelante", pygame.K_UP: "adelante",
+    pygame.K_s: "atras", pygame.K_DOWN: "atras",
+    pygame.K_a: "izquierda",
+    pygame.K_d: "derecha",
+    # Las flechas laterales giran: sirven aunque el mouse no funcione
+    pygame.K_LEFT: "girar_izquierda",
+    pygame.K_RIGHT: "girar_derecha",
+}
+
+# Teclas que valen una sola vez por pulsación
+PULSADAS = {
+    pygame.K_e: "tomar",
+    pygame.K_RETURN: "confirmar", pygame.K_KP_ENTER: "confirmar",
+    pygame.K_r: "reiniciar",
+    pygame.K_ESCAPE: "salir",
+}
+
+
+def leer_entrada(pulsadas):
+    """Añade a `pulsadas` las teclas y clics recién hechos y devuelve las teclas
+    mantenidas. Cerrar la ventana cuenta como "salir"."""
+    for evento in pygame.event.get():
+        if evento.type == pygame.QUIT:
+            pulsadas.add("salir")
+        elif evento.type == pygame.KEYDOWN and evento.key in PULSADAS:
+            pulsadas.add(PULSADAS[evento.key])
+        elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
+            pulsadas.add("disparar")      # un disparo por clic
+
+    teclas = pygame.key.get_pressed()
+    return {accion for tecla, accion in MANTENIDAS.items() if teclas[tecla]}
+
+
+def simular(escena, mantenidas, pulsadas, raton, acumulado):
+    """Da todos los pasos fijos que quepan en `acumulado`.
+
+    Las pulsaciones y el movimiento del mouse van solo en el primer paso y luego
+    se borran. Si en este fotograma no cabe ningún paso, se quedan guardados
+    para el siguiente. Devuelve (escena, raton que sobró, tiempo que sobró).
+    """
+    while acumulado >= PASO:
+        acciones = scenes.Acciones(mantenidas | pulsadas, raton)
+        escena = escena.actualizar(acciones, PASO)
+        pulsadas.clear()
+        raton = (0, 0)
+        acumulado -= PASO
+    return escena, raton, acumulado
 
 
 def main():
     canvas.iniciar_ventana()
-    canvas.capturar_raton(True)
+    world.iniciar()                  # texturas, shader y display lists (necesita la ventana)
     reloj = pygame.time.Clock()
+    escena = scenes.EscenaTitulo()
+    capturado = False
+    pulsadas = set()
+    raton = (0, 0)
+    acumulado = 0.0
+
     while True:
-        for evento in pygame.event.get():
-            if evento.type == pygame.QUIT or (
-                    evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE):
-                pygame.quit()
-                return
-        pygame.mouse.get_rel()
-        canvas.limpiar(config.FONDO)
+        acumulado += min(reloj.tick(config.FPS) / 1000, MAXIMO_FOTOGRAMA)
+        mantenidas = leer_entrada(pulsadas)
+        if "salir" in pulsadas:
+            break
+
+        # Movimiento del mouse desde el fotograma anterior (solo cuenta si está capturado)
+        dx, dy = pygame.mouse.get_rel()
+        if capturado:
+            raton = (raton[0] + dx, raton[1] + dy)
+
+        escena, raton, acumulado = simular(escena, mantenidas, pulsadas, raton, acumulado)
+
+        # El mouse se encierra solo durante el juego
+        if escena.captura_raton != capturado:
+            capturado = escena.captura_raton
+            canvas.capturar_raton(capturado)
+            raton = (0, 0)
+
+        escena.dibujar()
         pygame.display.flip()
-        reloj.tick(config.FPS)
+
+    pygame.quit()
 
 
 if __name__ == "__main__":

@@ -284,10 +284,9 @@ def _ladrones():
         draw.sprite(textura, x, 385, 0, 140)
 
 
-def _titular(version):
+def _titular():
     """Cintillo de noticiero en la parte de abajo."""
     centro = config.ANCHO / 2
-    lugar = config.NOMBRES_VERSION[version]
 
     # Etiqueta roja
     draw.rect(20, 474, 230, 30, config.ROJO_ALERTA)
@@ -295,21 +294,21 @@ def _titular(version):
 
     # Franja blanca con la noticia
     draw.rect(20, 504, config.ANCHO - 40, 50, config.BLANCO)
-    text.escribir(f"Policía aún busca a los ladrones que huyeron en {lugar}",
+    text.escribir("Tres testigos lo confirman: un tigre robó el banco",
                   centro, 529, 36, config.NEGRO, centrado=True)
 
     # Franja oscura con el refrán
     draw.rect(20, 554, config.ANCHO - 40, 42, config.FONDO)
-    text.escribir("Tres personas hacen un tigre. Aquí solo hay uno.",
+    text.escribir("Tres personas hacen un tigre.",
                   centro, 575, 34, config.AMARILLO, centrado=True)
 
-    text.escribir("Presiona R para jugar de nuevo", centro, 619, 28, config.BLANCO,
+    text.escribir("R: jugar de nuevo     Esc: salir", centro, 619, 28, config.BLANCO,
                   centrado=True)
 
 
-def dibujar_zoo(t, version):
+def dibujar_zoo(t, version=None):
     """Dibuja toda la pantalla. t = segundos desde que se ganó.
-    version: "lancha" | "moto" | "helicoptero"."""
+    version: ya no se usa (quedó de la versión 2D)."""
     _paisaje()
 
     if t >= FIN_FUNDIDO:
@@ -320,7 +319,7 @@ def dibujar_zoo(t, version):
         _ladrones()
 
     if t >= INICIO_TITULAR:
-        _titular(version)
+        _titular()
 
     # Fundido: un velo oscuro que se vuelve transparente en 2 segundos
     if t < FIN_FUNDIDO:
