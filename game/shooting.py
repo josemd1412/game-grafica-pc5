@@ -1,4 +1,4 @@
-"""Disparo del jugador: un rayo contra paredes y policías. Sin pygame ni OpenGL."""
+"""Disparo del jugador: un rayo contra paredes y blancos (policías o el tigre). Sin pygame ni OpenGL."""
 import math
 
 from game import config, level
@@ -51,12 +51,14 @@ def rayo_desde_camara(jugador, apuntando):
             jugador.z + derecha_z * libre)
 
 
-def disparo(x, z, yaw, pitch, policias, y=config.ALTURA_OJOS):
+def disparo(x, z, yaw, pitch, blancos, y=config.ALTURA_OJOS):
     """Rayo desde (x, y, z) (por defecto y = ALTURA_OJOS) hacia donde mira el jugador, en pasos de 0.1 m.
     Se detiene en una pared, el suelo o el techo (ALTURA_PARED).
-    Un policía vivo es un cilindro de RADIO_POLICIA y altura ALTURA_POLICIA.
-    Devuelve (policia, en_cabeza) del primero alcanzado, o (None, False).
-    en_cabeza = la altura del impacto es >= ALTURA_CABEZA. No modifica al policía."""
+    blancos: policías o [tigre]. Cada blanco vivo es un cilindro; usa sus atributos
+    radio, altura y altura_cabeza si los tiene, y si no los del policía
+    (RADIO_POLICIA, ALTURA_POLICIA, ALTURA_CABEZA).
+    Devuelve (blanco, en_cabeza) del primero alcanzado, o (None, False).
+    en_cabeza = la altura del impacto es >= altura_cabeza. No modifica al blanco."""
     # Dirección del rayo: componente horizontal y vertical
     dx, dy, dz = frente(yaw, pitch)
 
@@ -65,8 +67,12 @@ def disparo(x, z, yaw, pitch, policias, y=config.ALTURA_OJOS):
         px, py, pz = x + dx * d, y + dy * d, z + dz * d
         if py < 0 or py > config.ALTURA_PARED or level.es_pared(px, pz):
             return None, False
-        for policia in policias:
-            if (policia.vivo and py <= config.ALTURA_POLICIA
-                    and math.hypot(px - policia.x, pz - policia.z) <= config.RADIO_POLICIA):
-                return policia, py >= config.ALTURA_CABEZA
+        for blanco in blancos:
+            if not blanco.vivo:
+                continue
+            radio = getattr(blanco, "radio", config.RADIO_POLICIA)
+            altura = getattr(blanco, "altura", config.ALTURA_POLICIA)
+            altura_cabeza = getattr(blanco, "altura_cabeza", config.ALTURA_CABEZA)
+            if py <= altura and math.hypot(px - blanco.x, pz - blanco.z) <= radio:
+                return blanco, py >= altura_cabeza
     return None, False

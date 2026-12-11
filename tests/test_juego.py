@@ -32,9 +32,24 @@ class TestJuego(unittest.TestCase):
         self.assertIs(paso(juego, "tomar"), juego)
         self.assertTrue(juego.reglas.tiene_botin)
         self.assertIn("Alarma", juego.mensaje)
-        # En la furgoneta
+        # En la furgoneta: pasan al zoológico
+        juego.jugador.x, juego.jugador.z = level.SALIDA
+        self.assertIs(paso(juego), juego)
+        self.assertEqual(level.ESCENARIO, "zoo")
+        self.assertEqual(juego.policias, [])
+        self.assertIsNotNone(juego.tigre)
+        # En la salida del zoológico: ganan
         juego.jugador.x, juego.jugador.z = level.SALIDA
         self.assertIsInstance(paso(juego), scenes.EscenaZoo)
+
+    def test_reiniciar_vuelve_al_banco(self):
+        juego = scenes.EscenaJuego(azar=nunca)
+        juego.reglas.tomar_botin()
+        juego.jugador.x, juego.jugador.z = level.SALIDA
+        paso(juego)
+        self.assertEqual(level.ESCENARIO, "zoo")
+        scenes.EscenaJuego(azar=nunca)
+        self.assertEqual(level.ESCENARIO, "banco")
 
     def test_salida_sin_botin_no_gana(self):
         juego = scenes.EscenaJuego(azar=nunca)

@@ -87,7 +87,9 @@ def _tiempo_y_ladrones(reglas):
 
 def _objetivo(reglas):
     """Arriba al centro: qué hay que hacer ahora, en grande."""
-    if reglas.tiene_botin:
+    if getattr(reglas, "escenario", "banco") == "zoo":
+        texto, color = "3. ¡Escapa del zoológico!", config.NARANJA_TIGRE
+    elif reglas.tiene_botin:
         texto, color = "2. ¡Escapa a la furgoneta!", config.TURQUESA
     else:
         texto, color = "1. Toma el diamante de la bóveda", config.AMARILLO
@@ -135,7 +137,10 @@ def _minimapa(reglas, jugador, policias):
     draw.abanico([punta, izq, der], config.BLANCO)
 
     # Etiqueta del objetivo bajo el minimapa
-    nombre = "SALIDA" if reglas.tiene_botin else "DIAMANTE"
+    if getattr(reglas, "escenario", "banco") == "zoo":
+        nombre = "SALIDA"
+    else:
+        nombre = "FURGONETA" if reglas.tiene_botin else "DIAMANTE"
     _sombra(nombre, x0 + ancho / 2, y0 + alto + 14, 22, config.AMARILLO, True)
 
 

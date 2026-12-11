@@ -22,6 +22,7 @@ import os
 import random
 
 from game import config, level, police, rules, shooting
+from game.tiger import Tigre
 from game.player import Jugador
 from render import actors, camera, canvas, draw, hud, text, textures, world, zoo
 
@@ -110,19 +111,23 @@ class EscenaInstrucciones:
         cx = config.ANCHO / 2
 
         _sombra("CÓMO SE JUEGA", cx, 45, 56, config.NARANJA_TIGRE)
-        _sombra("Tres ladrones con máscara de tigre asaltan un banco.", cx, 92, 30, GRIS)
+        _sombra("Roban un banco y escapan por un zoológico... donde hay un tigre suelto.",
+                cx, 92, 28, GRIS)
 
-        # Objetivo en dos pasos
-        draw.rect(60, 118, config.ANCHO - 120, 84, PANEL)
-        text.escribir("1. Toma el diamante de la bóveda (tecla E)", 85, 130, 34, config.AMARILLO)
-        text.escribir("2. Escapa a la furgoneta", 85, 166, 34, config.TURQUESA)
+        # Objetivo en tres pasos
+        draw.rect(60, 116, config.ANCHO - 120, 100, PANEL)
+        text.escribir("1. Toma el diamante de la bóveda (tecla E)", 85, 124, 30, config.AMARILLO)
+        text.escribir("2. Llega a la furgoneta", 85, 154, 30, config.TURQUESA)
+        text.escribir("3. Cruza el zoológico: ¡cuidado con el tigre!", 85, 184, 30,
+                      config.NARANJA_TIGRE)
 
         # Reglas
         x, y = 85, 225
         reglas = [
             ("Tienes 3 ladrones con 3 balas cada uno. Si cae uno, entra el siguiente.",
              config.BLANCO),
-            ("3 policías: 1 tiro en la cabeza o 2 al cuerpo los derriba.", config.AZUL_POLICIA),
+            ("3 policías: 1 tiro en la cabeza o 2 al cuerpo. El tigre aguanta más: corre.",
+             config.AZUL_POLICIA),
             ("Pierdes si caen los tres ladrones o pasan 3 minutos.", config.ROJO_ALERTA),
         ]
         for linea, color in reglas:
@@ -153,10 +158,23 @@ class EscenaInstrucciones:
 
 # --------------------------------------------------------------- el juego
 
+# Escenario cuyas display lists están en la tarjeta de video. Al pasar del banco al
+# zoológico (o volver a jugar) se reconstruyen una sola vez.
+_escenario_en_gpu = "banco"
+
+
+def _preparar_escenario():
+    global _escenario_en_gpu
+    if level.ESCENARIO != _escenario_en_gpu and hasattr(world, "preparar"):
+        world.preparar()
+        _escenario_en_gpu = level.ESCENARIO
+
+
 class EscenaJuego:
     captura_raton = True
 
     def __init__(self, azar=random.random):
+        level.cambiar("banco")            # cada partida empieza en el banco
         self.jugador = Jugador()
         self.reglas = rules.Reglas()
         self.policias = police.crear_policias()
@@ -172,6 +190,8 @@ class EscenaJuego:
         self.tiempo_mensaje = 0.0
         self.espera_reinicio = 0.0        # > 0 tras la primera R
         self.espera_salida = 0.0          # > 0 tras el primer Esc
+        self.tigre = None                 # aparece en el zoológico
+        self.cartel = 0.0                 # segundos que queda el cartel "ZOOLÓGICO"
 
     def avisar(self, texto):
         self.mensaje = texto
@@ -199,6 +219,7 @@ class EscenaJuego:
         self.retroceso = max(0.0, self.retroceso - dt * 4)
         self.dano = max(0.0, self.dano - dt * 1.5)
         self.invulnerable = max(0.0, self.invulnerable - dt)
+        self.cartel = max(0.0, self.cartel - dt)
         self.tiempo_mensaje = max(0.0, self.tiempo_mensaje - dt)
         if self.tiempo_mensaje == 0:
             self.mensaje = ""
@@ -246,11 +267,16 @@ class EscenaJuego:
         j = self.jugador
         # Tercera persona: el disparo sale del hombro y sigue exactamente la mira de la cámara
         x, y, z = shooting.rayo_desde_camara(j, self.apuntando)
-        policia, en_cabeza = shooting.disparo(x, z, j.yaw, j.pitch, self.policias, y=y)
+        policia, en_cabeza = shooting.disparo(x, z, j.yaw, j.pitch, self._blancos(), y=y)
         if policia is None:
             return
         policia.recibir(en_cabeza)
-        if en_cabeza:
+        if policia is self.tigre:
+            if not self.tigre.vivo:
+                self.avisar("¡El tigre cayó! Corre a la salida")
+            else:
+                self.avisar("¡Le diste al tigre! Está furioso")
+        elif en_cabeza:
             self.avisar("¡En la cabeza!")
         elif not policia.vivo:
             self.avisar("Policía abatido")
@@ -264,9 +290,24 @@ class EscenaJuego:
             self.avisar("¡Alarma! Escapa a la furgoneta")
         if level.en_salida(j.x, j.z):
             if self.reglas.tiene_botin:
-                self.reglas.llegar_salida()
+                if self.reglas.llegar_salida():
+                    self._ir_al_zoo()
             elif self.tiempo_mensaje == 0:
                 self.avisar("Primero toma el diamante de la bóveda")
+
+    def _blancos(self):
+        """A qué se le puede disparar: los policías y, en el zoológico, el tigre."""
+        return self.policias + ([self.tigre] if self.tigre else [])
+
+    def _ir_al_zoo(self):
+        """Segundo escenario: escapan a pie por un zoológico con un tigre suelto."""
+        level.cambiar("zoo")
+        self.jugador = Jugador()
+        self.policias = []
+        self.tigre = Tigre(*level.TIGRE)
+        self.invulnerable = SEGUNDOS_INVULNERABLE
+        self.cartel = 3.0
+        self.avisar("¡Escapan por el zoológico! Hay un tigre suelto")
 
     def _policias(self, dt):
         j = self.jugador
@@ -274,6 +315,12 @@ class EscenaJuego:
             acerto = p.actualizar(dt, j.x, j.z, self.azar)
             if acerto and self.invulnerable == 0 and self.reglas.estado == "jugando":
                 self._recibir_disparo()
+        if self.tigre:
+            zarpazo = self.tigre.actualizar(dt, j.x, j.z, self.azar)
+            if zarpazo and self.invulnerable == 0 and self.reglas.estado == "jugando":
+                self._recibir_disparo()
+                if self.reglas.estado == "jugando":
+                    self.avisar("¡Zarpazo del tigre!")
 
     def _recibir_disparo(self):
         self.dano = 1.0
@@ -283,17 +330,24 @@ class EscenaJuego:
             # Entra el siguiente ladrón por la puerta del banco
             self.jugador = Jugador()
             self.invulnerable = SEGUNDOS_INVULNERABLE
+            if self.tigre and self.tigre.vivo:
+                # Para que no ataque al recién llegado, el tigre vuelve a su jaula
+                self.tigre.x, self.tigre.z = level.TIGRE
+                self.tigre.estado = "rondar"
             self.avisar("Cayó %s. Ahora juega %s" % (
                 config.LADRONES[anterior]["titulo"],
                 config.LADRONES[self.reglas.ladron]["titulo"]))
 
     def dibujar(self):
+        _preparar_escenario()
         canvas.limpiar(config.FONDO)
         canvas.modo_3d()
         camera.aplicar(self.jugador, self.apuntando)      # tercera persona, como GTA
         world.dibujar(self.t, self.reglas.tiene_botin)
         for p in self.policias:
             actors.dibujar_policia(p, self.t)
+        if self.tigre and hasattr(actors, "dibujar_tigre"):
+            actors.dibujar_tigre(self.tigre, self.t)
 
         # El ladrón que controlas; parpadea mientras es invulnerable al reaparecer
         ladron = config.LADRONES[self.reglas.ladron]
@@ -312,6 +366,12 @@ class EscenaJuego:
         j = self.jugador
         hud.dibujar_hud(self.reglas, j, self.policias, self.mensaje, self.dano,
                         level.cerca_botin(j.x, j.z))
+        if self.cartel > 0:
+            alfa = min(1.0, self.cartel)
+            cx, cy = config.ANCHO / 2, config.ALTO / 2 - 120
+            draw.rect(cx - 260, cy - 45, 520, 90, config.NEGRO, 0.7 * alfa)
+            _sombra("ZOOLÓGICO", cx, cy - 12, 56, config.NARANJA_TIGRE)
+            _sombra("Hay un tigre suelto. ¡Llega a la salida!", cx, cy + 26, 28, config.BLANCO)
 
 
 # --------------------------------------------------------------- finales
