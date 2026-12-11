@@ -81,3 +81,6 @@ TIGRE_ALTURA_CABEZA = 1.3
 # Salto (barra espaciadora)
 SALTO_VELOCIDAD = 5.0          # m/s hacia arriba al despegar
 GRAVEDAD = 14.0                # m/s²: sube unos 0,9 m y vuelve al suelo en ~0,7 s
+
+# Giro del cuerpo como en GTA: el ladrón mira hacia donde camina (grados por segundo)
+GIRO_CUERPO = 600.0

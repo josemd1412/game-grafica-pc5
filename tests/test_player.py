@@ -88,5 +88,29 @@ class TestJugador(unittest.TestCase):
         self.assertEqual(j.vy, vy)
 
 
+    def test_cuerpo_gira_hacia_donde_camina(self):
+        j = Jugador(*level.INICIO, yaw=0.0)
+        # S: se da la vuelta y camina hacia la cámara (180 grados)
+        for _ in range(60):
+            j.girar_cuerpo(-1, 0, False, 1 / 60)
+        self.assertAlmostEqual(abs(j.cuerpo % 360), 180.0)
+        # D: hacia la derecha de la cámara (90 grados)
+        for _ in range(60):
+            j.girar_cuerpo(0, 1, False, 1 / 60)
+        self.assertAlmostEqual(j.cuerpo % 360, 90.0)
+
+    def test_al_apuntar_mira_con_la_camara(self):
+        j = Jugador(*level.INICIO, yaw=30.0)
+        j.cuerpo = 200.0
+        for _ in range(60):
+            j.girar_cuerpo(0, 0, True, 1 / 60)
+        self.assertAlmostEqual(j.cuerpo % 360, 30.0)
+
+    def test_el_giro_es_gradual(self):
+        j = Jugador(*level.INICIO, yaw=0.0)
+        j.girar_cuerpo(-1, 0, False, 1 / 60)
+        self.assertLess(abs(j.cuerpo), 180.0)
+
+
 if __name__ == "__main__":
     unittest.main()

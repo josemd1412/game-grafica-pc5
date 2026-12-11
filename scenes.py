@@ -255,6 +255,7 @@ class EscenaJuego:
         adelante = ("adelante" in acciones) - ("atras" in acciones)
         lado = ("derecha" in acciones) - ("izquierda" in acciones)
         j.mover(adelante, lado, dt)
+        j.girar_cuerpo(adelante, lado, self.apuntando, dt)   # como GTA
         self.caminando = bool(adelante or lado)
         if self.caminando:
             self.paso += dt * 10
@@ -365,7 +366,7 @@ class EscenaJuego:
             j = self.jugador
             if not j.en_el_suelo() and estado != "apuntar":
                 estado = "quieto"          # en el aire no mueve las piernas
-            actors.dibujar_ladron(ladron["nombre"], estado, self.t, j.x, j.z, j.yaw,
+            actors.dibujar_ladron(ladron["nombre"], estado, self.t, j.x, j.z, j.cuerpo,
                                   ladron["color"], j.y)
 
         canvas.modo_2d()

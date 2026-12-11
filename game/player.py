@@ -6,7 +6,9 @@ from game import config, level
 
 class Jugador:
     """x, z (metros), yaw, pitch (grados; pitch positivo = mirar arriba).
-    y: altura de los pies sobre el suelo (0 en el piso); vy: velocidad vertical al saltar."""
+    y: altura de los pies sobre el suelo (0 en el piso); vy: velocidad vertical al saltar.
+    cuerpo: hacia dónde mira el cuerpo (grados). La cámara sigue a yaw; el cuerpo, como en GTA,
+    se gira hacia donde camina, y al apuntar mira adonde mira la cámara."""
 
     def __init__(self, x=None, z=None, yaw=None):
         # Sin datos, aparece en el inicio del escenario ACTUAL (banco o zoológico).
@@ -17,6 +19,26 @@ class Jugador:
         self.pitch = 0.0
         self.y = 0.0
         self.vy = 0.0
+        self.cuerpo = self.yaw
+
+    def girar_cuerpo(self, adelante, lado, apuntando, dt):
+        """Gira el cuerpo poco a poco (config.GIRO_CUERPO grados/s) hacia su objetivo:
+        al apuntar, la dirección de la cámara; al caminar, la dirección del movimiento
+        (W adelante, S hacia la cámara, A/D a los lados); quieto, no cambia."""
+        if apuntando:
+            objetivo = self.yaw
+        elif adelante or lado:
+            # Ángulo del movimiento respecto a la cámara: atan2(lado, adelante)
+            objetivo = self.yaw + math.degrees(math.atan2(lado, adelante))
+        else:
+            return
+        # Diferencia más corta entre los dos ángulos, entre -180 y 180
+        diferencia = (objetivo - self.cuerpo + 180.0) % 360.0 - 180.0
+        paso = config.GIRO_CUERPO * dt
+        if abs(diferencia) <= paso:
+            self.cuerpo = objetivo
+        else:
+            self.cuerpo += paso if diferencia > 0 else -paso
 
     def en_el_suelo(self):
         return self.y == 0.0
