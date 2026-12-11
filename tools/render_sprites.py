@@ -4,7 +4,7 @@ Uso, desde la raiz del repo:
     blender --background --python tools/render_sprites.py
 
 Los ladrones se renderizan desde modelos 3D de Sketchfab (CC-BY 4.0, ver README),
-que estan fuera del repo en ../documentation/personajes/. El policia se arma con
+que estan fuera del repo en ../documentation/objetos3d/personajes/. El policia se arma con
 figuras simples y mira hacia +X porque el juego lo rota. Los ladrones se ven de
 pie y de frente: el juego los dibuja sin rotar.
 """
@@ -20,7 +20,7 @@ SALIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "..", "assets", "sprites")
 TAMANO = 64
 MODELOS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "..", "..", "documentation", "personajes")
+                       "..", "..", "documentation", "objetos3d", "personajes")
 
 PIEL = (232, 172, 128)
 OSCURO = (38, 34, 52)
