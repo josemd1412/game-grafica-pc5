@@ -58,3 +58,11 @@ PRECISION_POLICIA = 0.7      # probabilidad de acertar
 
 # Usados por la escena del zoológico
 NOMBRES_VERSION = {"lancha": "lancha", "moto": "moto", "helicoptero": "helicóptero"}
+
+# Cámara en tercera persona (render/camera.py y game/shooting.py)
+ALTURA_PIVOTE = 1.55         # punto sobre el jugador alrededor del cual orbita la cámara
+DISTANCIA_CAMARA = 3.2       # metros detrás del ladrón
+LADO_CAMARA = 0.55           # metros a la derecha (hombro derecho)
+DISTANCIA_APUNTANDO = 1.6    # al apuntar la cámara se acerca...
+LADO_APUNTANDO = 0.7         # ...y se pega más al hombro
+MARGEN_CAMARA = 0.2          # distancia mínima a paredes, suelo y techo
