@@ -1,4 +1,8 @@
-"""El escenario 3D: cielo, piso, paredes, diamante, furgoneta y sirenas.
+"""El escenario 3D: cielo, piso, paredes, diamante, portón del zoológico y sirenas.
+
+Modo "completo" (el del juego): filas 0-18 banco y calle, fila 19 el portón ('P') y
+filas 20-38 el zoológico. Las funciones del zoológico usan filas "locales" (0 = fila del
+portón) y les suman _F0, la fila donde empieza el zoológico en el mapa.
 
 Todo se construye UNA vez en iniciar() y se guarda en display lists (semana 12);
 dibujar() solo las llama. Las coordenadas son las del mundo: x y z como en level.MAPA,
@@ -31,6 +35,9 @@ RUTA_DIAMANTE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 ESCALA_DIAMANTE = 1.8    # el OBJ mide 0,4 m de alto: queda de ~0,7 m
 AZUL_DIAMANTE = (0.35, 0.55, 1.0)
 _quadric = None
+_hoja = None             # display list de una hoja de reja del portón (se gira al abrir)
+_F0 = 0                  # fila del mapa donde empieza el zoológico (0 en el modo "zoo")
+_FIN_BANCO = 0           # filas del banco: 0.._FIN_BANCO-1 (0 en el modo "zoo")
 
 
 # ---------------------------------------------------------------- texturas
@@ -290,7 +297,7 @@ def _textura_cara(c, f, vc, vf):
 def _paredes():
     """Solo las caras que dan a una casilla libre: las demás nunca se ven."""
     caras = {"panel": [], "ladrillo": [], "boveda": []}
-    for f in range(level.FILAS):
+    for f in range(_FIN_BANCO):
         for c in range(level.COLUMNAS):
             if not _es_pared(c, f):
                 continue
@@ -422,14 +429,14 @@ def _furgoneta_neon():
 def _farolas():
     """Postes de luz en la calle: un poste oscuro con lámpara cálida."""
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
-    for c, f in ((2, 17), (7, 15), (12, 14)):
+    for c, f in ((2, 17), (11, 16), (12, 14)):     # ninguna delante del portón
         x, z = (c + 0.5) * C, (f + 0.5) * C
         _caja(x - 0.07, 0, z - 0.07, x + 0.07, 2.6, z + 0.07, (30, 24, 44))
 
 
 def _farolas_neon():
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
-    for c, f in ((2, 17), (7, 15), (12, 14)):
+    for c, f in ((2, 17), (11, 16), (12, 14)):     # ninguna delante del portón
         x, z = (c + 0.5) * C, (f + 0.5) * C
         _caja(x - 0.25, 2.6, z - 0.25, x + 0.25, 2.8, z + 0.25, config.AMARILLO)
 
@@ -439,14 +446,16 @@ def _mundo_opaco():
     _pisos()
     _boveda()
     _pedestal()
-    _furgoneta()
+    if level.ESCENARIO == "banco":      # en el mapa completo, en su lugar está el portón
+        _furgoneta()
     _farolas()
 
 
 def _mundo_neon():
     _techo()
     _aro_boveda()
-    _furgoneta_neon()
+    if level.ESCENARIO == "banco":
+        _furgoneta_neon()
     _farolas_neon()
 
 
@@ -462,12 +471,12 @@ ALTO_REJA = 2.7
 
 
 def _borde(c, f):
-    return c == 0 or f == 0 or c == level.COLUMNAS - 1 or f == level.FILAS - 1
+    return c == 0 or f == _F0 or c == level.COLUMNAS - 1 or f == level.FILAS - 1
 
 
 def _en_porton(c, f):
     """Casillas del borde donde va un portón (no llevan muro)."""
-    return f in (0, level.FILAS - 1) and c in PUERTA_COLUMNAS
+    return f in (_F0, level.FILAS - 1) and c in PUERTA_COLUMNAS
 
 
 def _caras_libres(c, f):
@@ -499,11 +508,12 @@ def _barrotes(p0, p1, y0, y1, paso, grosor=0.05):
 
 
 def _tipo_casilla_zoo(c, f):
-    """Qué suelo lleva una casilla libre del zoológico."""
-    if (c, f) in ((7, 8), (7, 9)) or level.MAPA[f][c] == "," and all(
+    """Qué suelo lleva una casilla libre del zoológico (f = fila del mapa)."""
+    fl = f - _F0                    # fila local del zoológico
+    if (c, fl) in ((7, 8), (7, 9)) or level.MAPA[f][c] in ",;" and all(
             _es_pared(c + dc, f + df) for dc, df in ((0, -1), (0, 1), (-1, 0), (1, 0))):
         return "concreto"           # piso de las jaulas
-    if c == 7 or f in (2, 6, 10, 14, 17):
+    if c == 7 or fl in (2, 6, 10, 14, 17):
         return "camino"
     return "pasto"
 
@@ -512,16 +522,19 @@ def _zoo_suelo():
     """Pasto, caminos de adoquín y piso de concreto en las jaulas; afuera, pasto oscuro."""
     for nombre in ("pasto", "camino", "concreto"):
         glBindTexture(GL_TEXTURE_2D, _tex[nombre])
-        for f in range(level.FILAS):
+        for f in range(_F0, level.FILAS):
             for c in range(level.COLUMNAS):
-                if level.MAPA[f][c] != "#" and _tipo_casilla_zoo(c, f) == nombre:
+                if level.MAPA[f][c] in ",;" and _tipo_casilla_zoo(c, f) == nombre:
                     x0, z0 = c * C, f * C
                     _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C),
                             (0, 1, 0))
     # El camino sigue por los portones de entrada y salida
     glBindTexture(GL_TEXTURE_2D, _tex["camino"])
-    for f in (0, level.FILAS - 1):
-        x0, z0 = 7 * C, f * C
+    casillas = [(7, _F0), (7, level.FILAS - 1)]
+    if level.ESCENARIO == "completo":      # el portón de entrada ocupa 3 casillas
+        casillas += [(6, _F0), (8, _F0)]
+    for c, f in casillas:
+        x0, z0 = c * C, f * C
         _cuadro((x0, 0, z0), (x0 + C, 0, z0), (x0 + C, 0, z0 + C), (x0, 0, z0 + C), (0, 1, 0))
     # Terreno de afuera, un poco más abajo para que no pelee con el suelo del zoológico
     glBindTexture(GL_TEXTURE_2D, _tex["pasto"])
@@ -532,7 +545,7 @@ def _zoo_suelo():
 
 def _zoo_muros():
     """Borde: muro de ladrillo bajo con reja alta. Setos verdes. Jaulas: base de concreto y barrotes."""
-    for f in range(level.FILAS):
+    for f in range(_F0, level.FILAS):
         for c in range(level.COLUMNAS):
             if not _es_pared(c, f):
                 continue
@@ -550,7 +563,7 @@ def _zoo_muros():
                         (x0, ALTO_MURO, z1), (0, 1, 0), (95, 70, 80))
                 for (p0, p1), n in caras:
                     _barrotes(p0, p1, ALTO_MURO, ALTO_REJA, 0.3)
-            elif f == FILA_SETOS:
+            elif f - _F0 == FILA_SETOS:
                 glBindTexture(GL_TEXTURE_2D, _tex["seto"])
                 _caja(x0 + 0.05, 0, z0 + 0.15, x1 - 0.05, 1.9, z1 - 0.15, (255, 255, 255), abajo=False)
             else:
@@ -568,7 +581,7 @@ def _zoo_muros():
 def _zoo_puerta_rota():
     """La jaula del tigre: la puerta (una reja) arrancada y tirada en el camino, y paja adentro."""
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
-    x, z = 7 * C, 10 * C      # borde de abajo de la jaula, casilla de la puerta
+    x, z = 7 * C, (10 + _F0) * C      # borde de abajo de la jaula, casilla de la puerta
     glPushMatrix()
     glTranslatef(x + 0.2, 0.05, z + 0.3)
     glRotatef(25, 0, 1, 0)
@@ -586,7 +599,8 @@ def _zoo_puerta_rota():
     # Paja dentro de la jaula
     rnd = random.Random(5)
     for _ in range(40):
-        px, pz = rnd.uniform(7 * C + 0.1, 8 * C - 0.1), rnd.uniform(8 * C + 0.1, 10 * C - 0.4)
+        px = rnd.uniform(7 * C + 0.1, 8 * C - 0.1)
+        pz = rnd.uniform((8 + _F0) * C + 0.1, (10 + _F0) * C - 0.4)
         a = rnd.uniform(0, math.pi)
         dx, dz = math.cos(a) * 0.25, math.sin(a) * 0.25
         _cuadro((px - dx, 0.02, pz - dz), (px + dx, 0.02, pz + dz), (px + dx + 0.04, 0.02, pz + dz + 0.04),
@@ -599,15 +613,16 @@ ARBUSTOS = ((1, 6), (13, 6), (1, 10), (13, 10), (5, 3), (9, 3), (5, 13), (9, 13)
 
 
 def _cerca_del_muro(c, f, cuanto):
-    """Corre la decoración hacia el muro más cercano para que no estorbe en el camino."""
-    x, z = (c + 0.5) * C, (f + 0.5) * C
+    """Corre la decoración hacia el muro más cercano para que no estorbe en el camino.
+    f es la fila local del zoológico."""
+    x, z = (c + 0.5) * C, (f + _F0 + 0.5) * C
     if c == 1:
         x -= cuanto
     elif c == level.COLUMNAS - 2:
         x += cuanto
     if f == 1:
         z -= cuanto
-    elif f == level.FILAS - 2:
+    elif f + _F0 == level.FILAS - 2:
         z += cuanto
     return x, z
 
@@ -648,7 +663,8 @@ def _zoo_plantas():
 def _zoo_portones():
     """Pilares y arco de la entrada (fila 0) y de la salida (portón abierto en level.SALIDA)."""
     glBindTexture(GL_TEXTURE_2D, _tex["ladrillo_zoo"])
-    for f in (0, level.FILAS - 1):
+    completo = level.ESCENARIO == "completo"
+    for f in ((level.FILAS - 1,) if completo else (0, level.FILAS - 1)):
         z0, z1 = f * C, (f + 1) * C
         # Muro bajo en las casillas a los lados del camino (columnas 6 y 8)
         for c in (6, 8):
@@ -663,9 +679,51 @@ def _zoo_portones():
     zs = (level.FILAS - 1) * C + C / 2
     for x, signo in ((7 * C, -1), (8 * C, 1)):
         _barrotes((x, zs), (x + signo * 0.6, zs + 0.8), 0.0, 2.4, 0.2, 0.035)
+    if completo:
+        _porton_entrada()
+        return
     _barrotes((7 * C, 1.0), (8 * C, 1.0), 0.0, 2.4, 0.2, 0.035)     # la entrada queda cerrada
     # Letrero de la entrada: tablero oscuro sobre el arco
     _caja(7 * C - 1.6, 4.2, 0.8, 8 * C + 1.6, 5.4, 1.2, (40, 26, 60))
+
+
+# Portón de entrada del mapa completo: casillas 'P' (columnas 6-8 de la fila level.FILA_PORTON)
+P_X0, P_X1 = 6 * C, 9 * C        # bordes del hueco del portón
+ALTO_HOJA = 2.6
+
+
+def _porton_entrada():
+    """Arco grande sobre las casillas 'P' con el tablero del letrero mirando a la calle."""
+    z0, z1 = _F0 * C, (_F0 + 1) * C
+    glBindTexture(GL_TEXTURE_2D, _tex["ladrillo_zoo"])
+    for x in (P_X0 - 0.7, P_X1):                                     # pilares
+        _caja(x, 0, z0 + 0.3, x + 0.7, 4.0, z1 - 0.3, (255, 255, 255), 1.0)
+    _caja(P_X0 - 0.8, 4.0, z0 + 0.4, P_X1 + 0.8, 4.6, z1 - 0.4, (255, 255, 255), 1.0)   # viga
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    _caja(7.5 * C - 2.0, 4.6, z0 + 0.5, 7.5 * C + 2.0, 6.0, z0 + 0.9, (40, 26, 60))     # tablero
+
+
+def _hoja_reja():
+    """Una hoja del portón en coordenadas locales: de x=0 (bisagra) a x=1,5 casillas."""
+    largo = (P_X1 - P_X0) / 2
+    _caja(0, 0, -0.05, largo, 0.12, 0.05, HIERRO)                    # marco de abajo
+    _barrotes((0.0, 0.0), (largo, 0.0), 0.0, ALTO_HOJA, 0.2, 0.04)
+    _caja(largo - 0.12, 0, -0.06, largo, ALTO_HOJA, 0.06, HIERRO)    # larguero del cierre
+
+
+def _dibujar_hojas():
+    """Las dos hojas del portón, fuera de la display list: cerradas o abiertas 90° hacia el zoo."""
+    zc = (_F0 + 0.5) * C
+    abierto = level.porton_abierto
+    glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
+    # Rotación en y: la hoja izquierda va hacia +x (cerrada) o +z (abierta, -90°);
+    # la derecha hacia -x (180°) o +z (90°).
+    for x, angulo in ((P_X0, -90 if abierto else 0), (P_X1, 90 if abierto else 180)):
+        glPushMatrix()
+        glTranslatef(x, 0, zc)
+        glRotatef(angulo, 0, 1, 0)
+        glCallList(_hoja)
+        glPopMatrix()
 
 
 def _letra(segmentos, x, y, z, alto=0.8, ancho=0.55, g=0.1):
@@ -675,20 +733,38 @@ def _letra(segmentos, x, y, z, alto=0.8, ancho=0.55, g=0.1):
               x + sx1 * ancho + g / 2, y + sy1 * alto + g / 2, z + 0.08, config.AMARILLO)
 
 
+def _letras_zoo(x, y, z, escala=1.0):
+    """La palabra "ZOO" con cajas desde (x, y, z), mirando a +z."""
+    alto, ancho = 0.8 * escala, 0.55 * escala
+    _letra([(0, 1, 1, 1), (0, 0, 1, 0)], x, y, z, alto, ancho)
+    for k in range(6):                       # diagonal en escalones
+        px, py = 1 - (k + 0.5) / 6, (k + 0.5) / 6
+        g = 0.07 * escala
+        _caja(x + px * ancho - g, y + (1 - py) * alto - g, z,
+              x + px * ancho + g, y + (1 - py) * alto + g, z + 0.08, config.AMARILLO)
+    o = [(0, 0, 1, 0), (0, 1, 1, 1), (0, 0, 0, 1), (1, 0, 1, 1)]
+    _letra(o, x + 0.8 * escala, y, z, alto, ancho)
+    _letra(o, x + 1.6 * escala, y, z, alto, ancho)
+
+
 def _zoo_neon():
     """Lo que brilla: letrero "ZOO", luces del portón de salida y faroles."""
     glBindTexture(GL_TEXTURE_2D, _tex["blanco"])
-    # "ZOO" en el tablero. Se mira desde el parque (hacia -z): la derecha es +x.
-    y, z = 4.4, 1.2
-    x = 7 * C - 0.1          # centrado sobre el camino (columna 7)
-    _letra([(0, 1, 1, 1), (0, 0, 1, 0)], x, y, z)
-    for k in range(6):                       # diagonal en escalones
-        px, py = 1 - (k + 0.5) / 6, (k + 0.5) / 6
-        _caja(x + px * 0.55 - 0.07, y + (1 - py) * 0.8 - 0.07, z,
-              x + px * 0.55 + 0.07, y + (1 - py) * 0.8 + 0.07, z + 0.08, config.AMARILLO)
-    o = [(0, 0, 1, 0), (0, 1, 1, 1), (0, 0, 0, 1), (1, 0, 1, 1)]
-    _letra(o, x + 0.8, y, z)
-    _letra(o, x + 1.6, y, z)
+    if level.ESCENARIO == "completo":
+        # Letrero mirando a la calle (-z): se gira 180° para que se lea desde allí
+        glPushMatrix()
+        glTranslatef(7.5 * C, 0, _F0 * C + 0.5)
+        glRotatef(180, 0, 1, 0)
+        _letras_zoo(-1.6, 4.72, 0.0, 1.5)
+        glPopMatrix()
+        # Franja turquesa en la viga y los pilares, del lado de la calle
+        zf = _F0 * C + 0.25
+        _caja(P_X0 - 0.85, 4.15, zf, P_X1 + 0.85, 4.35, zf + 0.06, config.TURQUESA)
+        for x in (P_X0 - 0.75, P_X1 + 0.65):
+            _caja(x, 0.3, zf, x + 0.1, 4.0, zf + 0.06, config.TURQUESA)
+    else:
+        # "ZOO" en el tablero. Se mira desde el parque (hacia -z): la derecha es +x.
+        _letras_zoo(7 * C - 0.1, 4.4, 1.2)
     # Salida: franja turquesa en el arco y en los pilares
     zs0, zs1 = (level.FILAS - 1) * C + 0.45, level.FILAS * C - 0.45
     _caja(7 * C - 0.65, 3.75, zs0, 8 * C + 0.65, 3.95, zs1, config.TURQUESA)
@@ -889,9 +965,24 @@ def _dibujar_brillos(t, tiene_botin):
             glColor4f(0.8, 0.9, 1.0, 0.9)
             glVertex3f(x + math.cos(a) * 0.6, 0.9 + (i * 0.17 + t * 0.3) % 1.8, z + math.sin(a) * 0.6)
         glEnd()
-    # Rayo de la furgoneta: se ve desde lejos (más fuerte cuando ya hay botín)
-    x, z = level.SALIDA
+    # Rayo de la salida: se ve desde lejos (más fuerte cuando ya hay botín).
+    # En el mapa completo, con el botín también marca la entrada del zoológico.
     fuerza = 1.0 if tiene_botin else 0.5
+    for x, z in _metas(tiene_botin):
+        _haz(x, z, fuerza, t)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDepthMask(GL_TRUE)
+
+
+def _metas(tiene_botin):
+    """Dónde va el rayo de luz: la salida y, con botín en el mapa completo, la entrada al zoo."""
+    if level.ESCENARIO == "completo" and tiene_botin:
+        return [level.ENTRADA_ZOO, level.SALIDA]
+    return [level.SALIDA]
+
+
+def _haz(x, z, fuerza, t):
+    """Columna de luz turquesa (cilindros aditivos) en (x, z)."""
     pulso = 0.75 + 0.25 * math.sin(t * 4)
     for radio, alfa in ((1.2, 0.12), (0.8, 0.16), (0.4, 0.3)):
         glColor4f(0.18, 0.9, 0.84, alfa * fuerza * pulso)
@@ -900,15 +991,12 @@ def _dibujar_brillos(t, tiene_botin):
         glRotatef(-90, 1, 0, 0)
         gluCylinder(_quadric, radio, radio * 0.7, 30, 20, 1)
         glPopMatrix()
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-    glDepthMask(GL_TRUE)
 
 
-def _dibujar_flecha(t):
-    """Rombo que gira sobre la furgoneta, también luminoso."""
-    x, z = level.SALIDA
+def _dibujar_flecha(t, x, z, alto=4.0):
+    """Rombo que gira sobre la meta (salida o entrada al zoo), también luminoso."""
     glPushMatrix()
-    glTranslatef(x, 4.0 + 0.25 * math.sin(t * 3), z)
+    glTranslatef(x, alto + 0.25 * math.sin(t * 3), z)
     glRotatef(math.degrees(t), 0, 1, 0)
     glColor3ub(*config.TURQUESA)
     for sentido in (1, -1):
@@ -925,7 +1013,7 @@ def _dibujar_flecha(t):
 
 def iniciar():
     """Crea texturas, shader y display lists. Llamar una vez, con la ventana abierta."""
-    global _luces, _cielo, _ciudad, _mundo, _neon, _bolsa, _diamante, _quadric
+    global _luces, _cielo, _ciudad, _mundo, _neon, _bolsa, _diamante, _quadric, _hoja
     _luces = lights.crear()
     _crear_texturas()
     _quadric = gluNewQuadric()
@@ -933,6 +1021,7 @@ def iniciar():
     _cielo = _lista(_domo)
     _ciudad = _lista(_ciudad_lejana)
     _bolsa = _lista(_una_bolsa)
+    _hoja = _lista(_hoja_reja)
     if os.path.exists(RUTA_DIAMANTE):
         try:
             _diamante = mesh.cargar(RUTA_DIAMANTE)
@@ -944,14 +1033,29 @@ def iniciar():
 def preparar():
     """Reconstruye las display lists del escenario actual (level.ESCENARIO).
     Llamar después de level.cambiar(); borra las listas del escenario anterior."""
-    global _mundo, _neon
+    global _mundo, _neon, _F0, _FIN_BANCO
     for lista in (_mundo, _neon):
         if lista is not None:
             glDeleteLists(lista, 1)
     if level.ESCENARIO == "zoo":
+        _F0, _FIN_BANCO = 0, 0
         _mundo = _lista(_zoo_opaco)
         _neon = _lista(_zoo_neon)
+    elif level.ESCENARIO == "completo":
+        # Un solo mapa: el banco arriba y el zoológico desde la fila del portón
+        _F0 = _FIN_BANCO = level.FILA_PORTON
+
+        def opaco():
+            _mundo_opaco()
+            _zoo_opaco()
+
+        def neon():
+            _mundo_neon()
+            _zoo_neon()
+        _mundo = _lista(opaco)
+        _neon = _lista(neon)
     else:
+        _F0, _FIN_BANCO = level.FILAS, level.FILAS
         _mundo = _lista(_mundo_opaco)
         _neon = _lista(_mundo_neon)
 
@@ -966,8 +1070,9 @@ def _posicion_camara():
 def dibujar(t, tiene_botin):
     """Dibuja el mundo. Se llama con canvas.modo_3d() y la cámara ya aplicada.
     t = segundos. Si tiene_botin, el diamante ya no está y hay alarma.
-    En el zoológico no hay diamante ni sirenas: solo el escenario y la luz de la salida."""
+    En el zoológico no hay diamante y las sirenas se ven más suaves."""
     zoo = level.ESCENARIO == "zoo"
+    completo = level.ESCENARIO == "completo"
     # Cielo: sin luz ni profundidad, centrado en la cámara para que parezca infinito
     ex, _, ez = _posicion_camara()
     glDisable(GL_DEPTH_TEST)
@@ -984,7 +1089,11 @@ def dibujar(t, tiene_botin):
     glEnable(GL_TEXTURE_2D)
     if _luces:
         _luces.usar(t, tiene_botin and not zoo)
+        if completo and tiene_botin and level.en_zoo(ez):
+            glUniform1f(_luces.sitio["alarma"], 0.3)    # sirenas lejanas: más suaves en el zoo
     glCallList(_mundo)
+    if completo:
+        _dibujar_hojas()
     if not tiene_botin and level.BOTIN is not None:
         if _diamante:
             if _luces:
@@ -997,7 +1106,9 @@ def dibujar(t, tiene_botin):
     if _luces:
         _luces.brillo(1.0)
     glCallList(_neon)
-    _dibujar_flecha(t)
+    for x, z in _metas(tiene_botin or zoo):
+        entrada = completo and (x, z) == level.ENTRADA_ZOO
+        _dibujar_flecha(t, x, z, 7.0 if entrada else 4.0)     # sobre el letrero en la entrada
     if _luces:
         glUseProgram(0)
 

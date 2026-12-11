@@ -6,7 +6,7 @@ Es un juego de disparos en 3D y en tercera persona, como GTA VI: la cámara va d
 
 ## La historia y el refrán
 
-Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y huyen en la furgoneta con el diamante... hasta un **zoológico**, que tienen que cruzar a pie. Ahí descubren que **un tigre anda suelto** y los ataca.
+Jason, Lucia y CJ entran a robar la bóveda de un banco. Suena la alarma, la policía los rodea y la única salida es cruzar a pie el **zoológico** que está al otro lado de la calle. Ahí descubren que **un tigre anda suelto** y los ataca.
 
 El refrán chino dice que si una sola persona cuenta que hay un tigre en el mercado nadie le cree, pero si lo cuentan tres, todos lo creen. En el juego todo va de a tres: tres ladrones, tres balas, tres policías. Al escapar por el zoológico con un tigre suelto, tres testigos juran que "fue un tigre". Como lo dicen tres, la ciudad lo cree: el final muestra el zoológico, con el único tigre de verdad junto al diamante, y el titular **"Tres testigos lo confirman: un tigre robó el banco"**.
 
@@ -49,8 +49,8 @@ Si PowerShell no deja activar el entorno, usa CMD.
 1. Pulsa `Enter` en el título y otra vez en las instrucciones.
 2. Empiezas en la entrada del banco. Rodea la pared que tienes enfrente, cruza el salón y entra a la **bóveda** por el aro de neón.
 3. Junto al diamante aparece "E: tomar el diamante". Pulsa `E`: suena la alarma y las luces de sirena se encienden.
-4. Sal a la calle por una de las puertas de abajo y llega a la **furgoneta** (tiene un rayo turquesa que se ve desde lejos).
-5. Apareces en el **zoológico**. Un tigre anda suelto: si te ve te persigue y da zarpazos. Cruza hasta el **portón de salida**, al fondo (también tiene un rayo de luz).
+4. Al tomar el diamante se abre el **portón del zoológico**, al final de la calle (tiene un rayo turquesa que se ve desde lejos). Es un solo mapa: cruzas la calle y entras caminando.
+5. Ya en el **zoológico**: Un tigre anda suelto: si te ve te persigue y da zarpazos. Cruza hasta el **portón de salida**, al fondo (también tiene un rayo de luz).
 
 El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arriba a la derecha).
 
@@ -72,7 +72,7 @@ El objetivo actual siempre está arriba al centro y parpadea en el minimapa (arr
 - Un policía que te ve se detiene, te apunta y muestra un **"!"** rojo; en el minimapa su punto pasa de azul a rojo. Si le das al cuerpo y no cae, se gira hacia ti.
 - Cuando un ladrón cae, entra el siguiente por la puerta del banco con vida y balas llenas, y nadie le acierta durante 2 segundos. El diamante se conserva y los policías derribados no vuelven.
 - Sin balas todavía puedes escapar corriendo. No hace falta derribar a nadie.
-- **Ganas** si, con el diamante, llegas a la furgoneta y luego cruzas el zoológico hasta la salida.
+- **Ganas** si, con el diamante, cruzas el zoológico hasta la salida del fondo.
 - **Pierdes** si caen los tres ladrones o se acaba el tiempo.
 
 ### Controles
@@ -137,7 +137,7 @@ La lógica (`game/`) trabaja en el plano (x, z) en metros; la altura solo existe
 | Cámara con yaw, pitch y `gluLookAt` | Tercera persona: el ojo va detrás del hombro y se acerca al apuntar | `game/player.py`, `render/camera.py` |
 | Vectores (coordenadas esféricas, recorrido de una recta) | Dirección de la mirada, colisión de la cámara con paredes, disparo que sigue la mira | `game/shooting.py`, `render/camera.py` |
 | Prueba de profundidad | Lo cercano tapa lo lejano | `render/canvas.py` |
-| Modelado con cubos y quads | Paredes, pisos, furgoneta y figuras de respaldo | `render/world.py`, `render/actors.py` |
+| Modelado con cubos y quads | Paredes, pisos, portón y jaulas del zoológico, figuras de respaldo | `render/world.py`, `render/actors.py` |
 | Modelado jerárquico (`glPushMatrix`, `glTranslatef`, `glRotatef`, `glScalef`) | Colocar y girar policías y ladrón; figura de cubos con piernas que cuelgan de la cadera | `render/actors.py` |
 | Carga de mallas OBJ (como `LoadMesh` de las semanas 11 y 12) | Policía, diamante, tigre y ladrones, con sus texturas del `.mtl` | `render/mesh.py` |
 | Animación por cuadros (cambiar de display list) | El policía camina, apunta, dispara y cae; el ladrón está quieto, camina o apunta | `render/actors.py` |
@@ -159,7 +159,7 @@ Con el entorno activado, desde la carpeta del proyecto:
 python -m unittest discover tests
 ```
 
-Son 105 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
+Son 106 pruebas: reglas, mapa y colisiones, jugador, policías, disparo, cámara en tercera persona (nunca dentro de una pared; la mira y el rayo coinciden), cargador OBJ, matrices y flujo de pantallas (ganar, perder, reiniciar, menús). No abren ventana.
 
 ## Sprites y modelos
 

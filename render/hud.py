@@ -90,7 +90,7 @@ def _objetivo(reglas):
     if getattr(reglas, "escenario", "banco") == "zoo":
         texto, color = "3. ¡Escapa del zoológico!", config.NARANJA_TIGRE
     elif reglas.tiene_botin:
-        texto, color = "2. ¡Escapa a la furgoneta!", config.TURQUESA
+        texto, color = "2. ¡Corre al portón del zoológico!", config.TURQUESA
     else:
         texto, color = "1. Toma el diamante de la bóveda", config.AMARILLO
     cx = config.ANCHO / 2 - 40
@@ -100,7 +100,7 @@ def _objetivo(reglas):
 
 def _minimapa(reglas, jugador, policias):
     """Arriba a la derecha: paredes, jugador, policías y objetivo parpadeando."""
-    e = ESCALA_MAPA
+    e = min(ESCALA_MAPA, 200 / level.FILAS)     # el mapa completo tiene 39 filas: máx. ~200 px
     ancho, alto = level.COLUMNAS * e, level.FILAS * e
     x0, y0 = config.ANCHO - ancho - MARGEN, MARGEN
     px_por_metro = e / config.CASILLA
@@ -110,13 +110,22 @@ def _minimapa(reglas, jugador, policias):
         for col, simbolo in enumerate(linea):
             if simbolo == "#":
                 draw.rect(x0 + col * e, y0 + fila * e, e, e, config.PARED)
+            elif simbolo == "P" and not level.porton_abierto:     # portón cerrado
+                draw.rect(x0 + col * e, y0 + fila * e, e, e, config.NARANJA_TIGRE)
 
     def a_pantalla(x, z):
         """Metros del mundo a píxeles del minimapa."""
         return x0 + x * px_por_metro, y0 + z * px_por_metro
 
     # Objetivo actual: círculo que parpadea y letra
-    meta = level.SALIDA if reglas.tiene_botin else level.BOTIN
+    if not reglas.tiene_botin and level.BOTIN is not None:
+        meta, nombre = level.BOTIN, "DIAMANTE"
+    elif level.ESCENARIO == "completo" and not level.en_zoo(jugador.z):
+        meta, nombre = level.ENTRADA_ZOO, "ZOOLÓGICO"
+    elif level.ESCENARIO == "banco":
+        meta, nombre = level.SALIDA, "FURGONETA"
+    else:
+        meta, nombre = level.SALIDA, "SALIDA"
     if int(time.time() * 2) % 2 == 0:
         mx, my = a_pantalla(*meta)
         draw.circulo(mx, my, 7, config.AMARILLO if not reglas.tiene_botin else config.TURQUESA)
@@ -137,10 +146,6 @@ def _minimapa(reglas, jugador, policias):
     draw.abanico([punta, izq, der], config.BLANCO)
 
     # Etiqueta del objetivo bajo el minimapa
-    if getattr(reglas, "escenario", "banco") == "zoo":
-        nombre = "SALIDA"
-    else:
-        nombre = "FURGONETA" if reglas.tiene_botin else "DIAMANTE"
     _sombra(nombre, x0 + ancho / 2, y0 + alto + 14, 22, config.AMARILLO, True)
 
 
