@@ -372,3 +372,136 @@ def _pistola_cubos(retroceso, color, caminando_t):
         _parte((0.2, 0.0, 0), (0.025, 0.025, 0.1), _DORADO)
 
     glPopMatrix()
+
+
+# ---------------------------------------------------------------- ladrón en tercera persona
+
+_ESTADOS_LADRON = ("quieto", "caminar", "apuntar")
+_SEGUNDOS_QUIETO = 0.6     # cada cuadro de "quieto" dura esto (respiración lenta)
+_RADIO_SOMBRA = 0.45
+_ladrones = {}             # nombre -> {"quieto": [...], ...} | {"estatico": Malla} | {}
+
+
+def _modelos_ladron(nombre):
+    """Carga una sola vez por proceso (si los cuadros aparecen después, se ven al reiniciar).
+    Prioridad: cuadros animados -> <nombre>.obj estático -> {} (figura de cubos)."""
+    if nombre not in _ladrones:
+        datos = {}
+        carpeta = os.path.join(_CARPETA, nombre)
+        try:
+            anim = {e: mesh.cargar_animacion(carpeta, e) for e in _ESTADOS_LADRON}
+            if all(anim.values()):
+                datos = anim
+        except Exception as error:     # cuadro roto o a medio escribir
+            print("No se pudo cargar la animación de", nombre + ":", error)
+        if not datos:
+            ruta = os.path.join(carpeta, nombre + ".obj")
+            if os.path.exists(ruta):
+                try:
+                    datos = {"estatico": mesh.cargar(ruta)}
+                except Exception as error:
+                    print("No se pudo cargar", ruta + ":", error)
+        _ladrones[nombre] = datos
+    return _ladrones[nombre]
+
+
+def _ciclo_caminar(t):
+    """Zancadas recorridas: el ciclo avanza al ritmo de la velocidad del jugador."""
+    return t * config.VELOCIDAD_JUGADOR / _ZANCADA
+
+
+def _cuadro_ladron(anim, estado, t):
+    cuadros = anim.get(estado) or anim["quieto"]
+    if estado == "caminar":
+        i = int(_ciclo_caminar(t) * len(cuadros))
+    elif estado == "quieto":
+        i = int(t / _SEGUNDOS_QUIETO)
+    else:
+        i = 0
+    return cuadros[i % len(cuadros)]
+
+
+def _disco(radio_in, radio_out, color, alfa, y=0.02, lados=32):
+    """Anillo plano en el piso (radio_in = 0 da un disco lleno)."""
+    glColor4f(color[0] / 255, color[1] / 255, color[2] / 255, alfa)
+    glBegin(GL_TRIANGLE_STRIP)
+    for k in range(lados + 1):
+        a = 2 * math.pi * k / lados
+        c, s = math.cos(a), math.sin(a)
+        glVertex3f(radio_out * c, y, radio_out * s)
+        glVertex3f(radio_in * c, y, radio_in * s)
+    glEnd()
+
+
+def _piso_ladron(color, t):
+    """Sombra circular y aro tenue del color del ladrón, sin luz ni escribir profundidad."""
+    glDisable(GL_TEXTURE_2D)
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDepthMask(GL_FALSE)                  # no tapan nada; se dibujan sobre el piso
+    _disco(0.0, _RADIO_SOMBRA, (0, 0, 0), 0.45, y=0.015)
+    pulso = 0.35 + 0.1 * math.sin(t * 3)
+    _disco(0.52, 0.60, color, pulso, y=0.02)
+    glDepthMask(GL_TRUE)
+    glColor4f(1, 1, 1, 1)
+
+
+def _ladron_modelo(datos, estado, t):
+    glPushMatrix()
+    if "estatico" in datos:
+        # Respaldo sin cuadros: el modelo quieto con un rebote y balanceo al caminar
+        if estado == "caminar":
+            fase = 2 * math.pi * _ciclo_caminar(t)
+            glTranslatef(0, 0.04 * abs(math.sin(fase)), 0)   # dos pasos por zancada
+            glRotatef(3 * math.sin(fase), 1, 0, 0)           # se mece de lado a lado
+        elif estado == "quieto":
+            glScalef(1, 1 + 0.008 * math.sin(t * 2), 1)      # respiración
+        malla = datos["estatico"]
+    else:
+        malla = _cuadro_ladron(datos, estado, t)
+    _encender_luz()
+    _encender_niebla()
+    malla.dibujar()
+    glDisable(GL_FOG)
+    _apagar_luz()
+    glPopMatrix()
+
+
+def _ladron_cubos(estado, t, color):
+    """Respaldo sin ningún OBJ: figura de cubos del color del ladrón (alto ~1.75 m)."""
+    caminando = estado == "caminar"
+    swing = 30 * math.sin(2 * math.pi * _ciclo_caminar(t)) if caminando else 0.0
+    glPushMatrix()
+    glScalef(0.85, 0.85, 0.85)             # las piezas son del policía (2.05 m)
+    _pierna(-0.12, swing)
+    _pierna(0.12, -swing)
+    _parte((0, 1.25, 0), (0.5, 0.8, 0.3), color)
+    _parte((0, 0.88, 0), (0.52, 0.08, 0.32), _NEGRO)
+    if estado == "apuntar":
+        _brazo(0.33, 90, True)             # brazo derecho (+z) al frente con la pistola
+        _brazo(-0.33, -10, False)
+    else:
+        _brazo(-0.33, -swing, False)
+        _brazo(0.33, swing, False)
+    _parte((0, 1.85, 0), (0.28, 0.3, 0.28), _PIEL)
+    _parte((0, 2.02, 0), (0.3, 0.06, 0.3), _NEGRO)          # pelo
+    glPopMatrix()
+
+
+def dibujar_ladron(nombre, estado, t, x, z, yaw, color):
+    """En el mundo (cámara ya aplicada). nombre: "jason" | "lucia" | "cj";
+    estado: "quieto" | "caminar" | "apuntar". Pies en (x, 0, z), mirando a yaw
+    (0 = +x, 90 = +z). color: el del ladrón (aro a sus pies y figura de respaldo).
+    Usa assets/modelos/<nombre>/quieto_00..03, caminar_00..07 y apuntar_00; si faltan,
+    <nombre>.obj con un rebote al caminar; si tampoco está, una figura de cubos."""
+    glPushMatrix()
+    glTranslatef(x, 0, z)
+    _piso_ladron(color, t)
+    glRotatef(-yaw, 0, 1, 0)               # el modelo mira a +x
+    datos = _modelos_ladron(nombre)
+    if datos:
+        _ladron_modelo(datos, estado, t)
+    else:
+        _ladron_cubos(estado, t, color)
+    glPopMatrix()
+    glColor3f(1, 1, 1)
