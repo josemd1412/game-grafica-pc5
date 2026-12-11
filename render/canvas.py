@@ -51,7 +51,13 @@ def capturar(ruta):
 
 
 def capturar_raton(activo):
-    """Oculta y encierra el mouse para mover la cámara."""
+    """Oculta y encierra el mouse para mover la cámara.
+
+    El modo relativo de SDL bloquea el puntero desde el primer momento, aunque no se
+    haya hecho clic en la ventana (en Wayland, set_grab solo no basta: el cursor se
+    queda en el borde y la cámara deja de girar)."""
+    if hasattr(pygame.mouse, "set_relative_mode"):
+        pygame.mouse.set_relative_mode(activo)
     pygame.event.set_grab(activo)
     pygame.mouse.set_visible(not activo)
     pygame.mouse.get_rel()      # descarta el salto acumulado

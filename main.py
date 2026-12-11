@@ -35,12 +35,22 @@ PULSADAS = {
 }
 
 
+# Movimiento del mouse sumado desde los eventos (se lee y se pone a cero en cada fotograma)
+movimiento_raton = [0, 0]
+
+
 def leer_entrada(pulsadas):
     """Añade a `pulsadas` las teclas y clics recién hechos y devuelve las teclas
     mantenidas. Cerrar la ventana cuenta como "salir"."""
     for evento in pygame.event.get():
         if evento.type == pygame.QUIT:
             pulsadas.add("salir")
+        elif evento.type == pygame.MOUSEMOTION:
+            # Con el modo relativo, rel es cuánto se movió el mouse (aunque esté en el borde)
+            movimiento_raton[0] += evento.rel[0]
+            movimiento_raton[1] += evento.rel[1]
+        elif evento.type in (pygame.WINDOWFOCUSGAINED, pygame.WINDOWENTER):
+            pulsadas.add("recapturar")    # la ventana volvió: hay que bloquear el mouse otra vez
         elif evento.type == pygame.KEYDOWN and evento.key in PULSADAS:
             pulsadas.add(PULSADAS[evento.key])
         elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
@@ -119,8 +129,14 @@ def main():
                 break
             pulsadas.discard("salir")
 
+        if "recapturar" in pulsadas:
+            pulsadas.discard("recapturar")
+            if capturado:
+                canvas.capturar_raton(True)
+
         # Movimiento del mouse desde el fotograma anterior (solo cuenta si está capturado)
-        dx, dy = pygame.mouse.get_rel()
+        dx, dy = movimiento_raton
+        movimiento_raton[0] = movimiento_raton[1] = 0
         if capturado:
             raton = (raton[0] + dx, raton[1] + dy)
 
