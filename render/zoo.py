@@ -1,14 +1,24 @@
-"""Escena final: el zoológico con un solo tigre.
+"""Escena final: el zoológico al atardecer, en 3D.
 
-Todo se dibuja con rectángulos, círculos y triangle fan. Se pinta de atrás
-hacia adelante: cielo, suelo, jaula por dentro, tigre, dinero, barrotes,
-ladrones, titular y, al final, el velo oscuro del fundido.
+Una jaula de barrotes con UN SOLO tigre que camina de lado a lado (traslación y
+rotación), el diamante brillando sobre una roca y los tres ladrones afuera, mirándolo.
+La cámara hace un travelling lento con gluLookAt y la luz es fija (GL_LIGHTING).
+Encima, en 2D, van el cintillo de noticias y el fundido desde negro.
+
+Si falta algún modelo 3D se dibuja la versión 2D de antes (_zoo_2d), hecha con
+rectángulos, círculos y triangle fan.
 """
 import math
 import os
 
+import numpy as np
+import pygame
+from OpenGL.GL import *
+from OpenGL.GLU import gluCylinder, gluLookAt, gluNewQuadric, gluQuadricNormals, gluSphere, GLU_SMOOTH
+
 from game import config, transforms
-from render import draw, text, textures
+from render import canvas, draw, mesh, text, textures
+
 
 # Momentos de la escena, en segundos
 FIN_FUNDIDO = 2.0
@@ -306,9 +316,9 @@ def _titular():
                   centrado=True)
 
 
-def dibujar_zoo(t, version=None):
-    """Dibuja toda la pantalla. t = segundos desde que se ganó.
-    version: ya no se usa (quedó de la versión 2D)."""
+
+def _zoo_2d(t):
+    """Versión 2D de respaldo (la anterior): se usa si falta algún modelo 3D."""
     _paisaje()
 
     if t >= FIN_FUNDIDO:
@@ -324,3 +334,443 @@ def dibujar_zoo(t, version=None):
     # Fundido: un velo oscuro que se vuelve transparente en 2 segundos
     if t < FIN_FUNDIDO:
         draw.rect(0, 0, config.ANCHO, config.ALTO, config.FONDO, 1 - t / FIN_FUNDIDO)
+
+
+# ======================================================================== versión 3D
+#
+# Coordenadas del mundo en metros, y = altura. La jaula está centrada en el origen;
+# la cámara está del lado +z, detrás de los tres ladrones.
+
+CARPETA_MODELOS = os.path.join(os.path.dirname(__file__), "..", "assets", "modelos")
+
+# La jaula: de -JAULA_MEDIO_X a +JAULA_MEDIO_X en x, igual en z, y JAULA_ALTURA de alto
+JAULA_MEDIO_X = 3.0
+JAULA_MEDIO_Z = 1.8
+JAULA_ALTURA = 2.6
+SEPARACION_BARROTES = 0.6
+
+# El tigre camina en x entre -RECORRIDO y +RECORRIDO, sobre la línea z = CARRIL_TIGRE
+RECORRIDO = 1.2
+CARRIL_TIGRE = 0.35
+SEGUNDOS_CAMINAR = 4.0
+SEGUNDOS_GIRO = 1.2
+ESCALA_TIGRE = 1.45          # un poco más grande que uno real: es el protagonista
+
+# Roca con el diamante, al fondo de la jaula
+ROCA = (0.0, -1.05)
+
+# Ladrones fuera de la jaula: (x, z) de cada uno, en el orden de config.LADRONES
+POSICIONES_LADRONES = ((-2.7, 2.6), (-1.4, 2.9), (2.6, 2.6))
+
+# Colores 3D
+TIERRA = (150, 112, 86)
+CONCRETO = (170, 160, 170)
+METAL_3D = (70, 66, 90)
+ROCA_COLOR = (150, 132, 140)
+TRONCO = (96, 64, 56)
+HOJAS = (64, 92, 70)
+SILUETA = (60, 40, 78)
+LUZ_CALIDA = (1.0, 0.84, 0.62, 1.0)
+LUZ_AMBIENTE = (0.42, 0.32, 0.44, 1.0)
+
+_recursos = None        # se llena la primera vez que se dibuja en 3D (necesita ventana)
+_falta_modelo = False   # si algún modelo no carga, se queda la versión 2D
+
+
+def _cargar_recursos():
+    """Carga los modelos y graba en display lists lo que no se mueve.
+    Devuelve False si falta algún modelo."""
+    global _recursos, _falta_modelo
+    if _recursos is not None or _falta_modelo:
+        return not _falta_modelo
+    try:
+        modelos = {}
+        for nombre in ("tigre", "diamante", "jason", "lucia", "cj"):
+            ruta = os.path.join(CARPETA_MODELOS, nombre, nombre + ".obj")
+            if not os.path.exists(ruta):
+                raise FileNotFoundError(ruta)
+            modelos[nombre] = mesh.cargar(ruta)
+    except Exception:
+        _falta_modelo = True
+        return False
+
+    quadric = gluNewQuadric()
+    gluQuadricNormals(quadric, GLU_SMOOTH)
+    pasto = _textura_pasto()
+    _recursos = {
+        "modelos": modelos,
+        "quadric": quadric,
+        "cielo": _lista(_cielo),
+        "escenario": _lista(lambda: _escenario(quadric, pasto)),
+        "jaula": _lista(lambda: _jaula(quadric)),
+    }
+    return True
+
+
+def _lista(funcion):
+    """Graba en una display list lo que dibuja `funcion` (se llama una sola vez)."""
+    lista = glGenLists(1)
+    glNewList(lista, GL_COMPILE)
+    funcion()
+    glEndList()
+    return lista
+
+
+def _textura_pasto():
+    """Textura de pasto generada con numpy: verde con grano y briznas más oscuras."""
+    tam = 128
+    rnd = np.random.default_rng(5)
+    img = np.zeros((tam, tam, 3), dtype=np.float32) + np.array((92, 120, 80), dtype=np.float32)
+    img += rnd.integers(-14, 15, (tam, tam, 1))
+    # Briznas: puntos sueltos más oscuros y más claros
+    for _ in range(900):
+        x, y = rnd.integers(0, tam, 2)
+        img[y, x] *= rnd.choice((0.7, 1.25))
+    img = np.clip(img, 0, 255).astype(np.uint8)
+    superficie = pygame.surfarray.make_surface(np.ascontiguousarray(img.swapaxes(0, 1)))
+    tex = textures.subir(superficie)
+    glBindTexture(GL_TEXTURE_2D, tex)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
+    glBindTexture(GL_TEXTURE_2D, 0)
+    return tex
+
+
+# ---------------------------------------------------------------- piezas fijas
+
+def _color_cielo(e):
+    """Color del atardecer según la elevación e (0 = horizonte, 1 = arriba)."""
+    paradas = [(-1.0, (60, 30, 70)), (0.0, (255, 170, 110)), (0.12, (230, 100, 130)),
+               (0.35, CIELO_MEDIO), (1.0, config.FONDO)]
+    for (e0, c0), (e1, c1) in zip(paradas, paradas[1:]):
+        if e <= e1:
+            p = (e - e0) / (e1 - e0)
+            return [int(a + (b - a) * p) for a, b in zip(c0, c1)]
+    return paradas[-1][1]
+
+
+def _cielo():
+    """Domo: anillos de quads con un color por altura (el degradado lo hace OpenGL)
+    y un sol. Se dibuja sin luz ni profundidad, siempre centrado en la cámara."""
+    radio = 80.0
+    angulos = [math.radians(g) for g in (-30, -2, 0, 3, 8, 15, 25, 40, 60, 90)]
+    for a0, a1 in zip(angulos, angulos[1:]):
+        glBegin(GL_QUAD_STRIP)
+        for i in range(33):
+            az = 2 * math.pi * i / 32
+            for a in (a0, a1):
+                glColor3ub(*_color_cielo(math.sin(a)))
+                glVertex3f(radio * math.cos(a) * math.cos(az), radio * math.sin(a),
+                           radio * math.cos(a) * math.sin(az))
+        glEnd()
+    # Sol: dos discos cerca del horizonte, al fondo a la izquierda (-x, -z)
+    for r, color in ((9, (255, 190, 120)), (6, SOL)):
+        glColor3ub(*color)
+        glBegin(GL_TRIANGLE_FAN)
+        glVertex3f(-50, 7, -60)
+        for i in range(33):
+            a = 2 * math.pi * i / 32
+            # El disco está en un plano que mira al centro: lo armamos con dos ejes
+            glVertex3f(-50 + r * 0.77 * math.cos(a), 7 + r * math.sin(a),
+                       -60 - r * 0.64 * math.cos(a))
+        glEnd()
+
+
+def _caja(x0, y0, z0, x1, y1, z1):
+    """Caja alineada a los ejes, con una normal por cara (para la luz)."""
+    caras = (((0, 1, 0), ((x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0))),
+             ((0, -1, 0), ((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1))),
+             ((0, 0, 1), ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1))),
+             ((0, 0, -1), ((x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0))),
+             ((1, 0, 0), ((x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1))),
+             ((-1, 0, 0), ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0))))
+    glBegin(GL_QUADS)
+    for normal, esquinas in caras:
+        glNormal3f(*normal)
+        for p in esquinas:
+            glVertex3f(*p)
+    glEnd()
+
+
+def _esfera(quadric, x, y, z, escala, color):
+    """Esfera de radio 1 deformada con glScalef: sirve para rocas, copas y arbustos."""
+    glColor3ub(*color)
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    glScalef(*escala)
+    gluSphere(quadric, 1.0, 16, 12)
+    glPopMatrix()
+
+
+def _arbol(quadric, x, z, alto):
+    """Tronco (cilindro) y copa de tres esferas."""
+    glColor3ub(*TRONCO)
+    glPushMatrix()
+    glTranslatef(x, 0, z)
+    glRotatef(-90, 1, 0, 0)            # el cilindro de GLU crece en +z; lo paramos en +y
+    gluCylinder(quadric, 0.22, 0.14, alto, 10, 1)
+    glPopMatrix()
+    for dx, dy, r in ((0, 0.4, 1.3), (-0.7, -0.1, 0.9), (0.7, 0.0, 0.95)):
+        _esfera(quadric, x + dx, alto + dy, z, (r, r * 0.85, r), HOJAS)
+
+
+def _escenario(quadric, pasto):
+    """Suelo de pasto, camino de tierra, árboles, rocas y siluetas lejanas."""
+    # Pasto: un cuadrado grande con la textura repetida 40 veces
+    glEnable(GL_TEXTURE_2D)
+    glBindTexture(GL_TEXTURE_2D, pasto)
+    glColor3ub(255, 255, 255)
+    glNormal3f(0, 1, 0)
+    glBegin(GL_QUADS)
+    for x, z, u, v in ((-60, -60, 0, 0), (-60, 60, 0, 40), (60, 60, 40, 40), (60, -60, 40, 0)):
+        glTexCoord2f(u, v)
+        glVertex3f(x, 0, z)
+    glEnd()
+    glDisable(GL_TEXTURE_2D)
+    glBindTexture(GL_TEXTURE_2D, 0)
+
+    # Camino de tierra delante de la jaula (un poco arriba del pasto para que no parpadee)
+    glColor3ub(*TIERRA)
+    glNormal3f(0, 1, 0)
+    glBegin(GL_QUADS)
+    for x, z in ((-12, 2.2), (-12, 5.4), (12, 5.4), (12, 2.2)):
+        glVertex3f(x, 0.01, z)
+    glEnd()
+
+    # Árboles a los lados de la jaula y rocas sueltas
+    _arbol(quadric, -5.6, -2.0, 2.8)
+    _arbol(quadric, 5.8, -2.6, 3.2)
+    _arbol(quadric, -9.0, -6.0, 3.0)
+    for x, z, escala in ((4.3, 1.6, (0.6, 0.4, 0.5)), (4.9, 2.0, (0.35, 0.25, 0.3)),
+                         (-4.2, 1.2, (0.5, 0.32, 0.45))):
+        _esfera(quadric, x, 0, z, escala, ROCA_COLOR)
+
+    # Siluetas de arbustos en un anillo lejano, para que el horizonte no quede vacío
+    for i in range(36):
+        a = 2 * math.pi * i / 36
+        r = 3.5 if i % 2 == 0 else 2.6
+        _esfera(quadric, 28 * math.cos(a), 0, 28 * math.sin(a), (r, r * 0.8, r), SILUETA)
+
+
+def _barrote(quadric, x, z):
+    """Un barrote: cilindro delgado de la base al techo."""
+    glPushMatrix()
+    glTranslatef(x, 0.15, z)
+    glRotatef(-90, 1, 0, 0)
+    gluCylinder(quadric, 0.035, 0.035, JAULA_ALTURA - 0.15, 8, 1)
+    glPopMatrix()
+
+
+def _jaula(quadric):
+    """Piso de concreto, roca, barrotes en los cuatro lados y marco del techo."""
+    mx, mz, h = JAULA_MEDIO_X, JAULA_MEDIO_Z, JAULA_ALTURA
+    glColor3ub(*CONCRETO)
+    _caja(-mx - 0.1, 0, -mz - 0.1, mx + 0.1, 0.15, mz + 0.1)
+
+    # La roca del diamante
+    _esfera(quadric, ROCA[0], 0.15, ROCA[1], (0.5, 0.8, 0.45), ROCA_COLOR)
+
+    glColor3ub(*METAL_3D)
+    # Barrotes: los de adelante y atrás recorren x; los de los lados recorren z
+    n = int(2 * mx / SEPARACION_BARROTES)
+    for i in range(n + 1):
+        x = -mx + 2 * mx * i / n
+        _barrote(quadric, x, mz)
+        _barrote(quadric, x, -mz)
+    n = int(2 * mz / SEPARACION_BARROTES)
+    for i in range(1, n):
+        z = -mz + 2 * mz * i / n
+        _barrote(quadric, mx, z)
+        _barrote(quadric, -mx, z)
+
+    # Postes de las esquinas y marco de arriba (cajas finas)
+    for x in (-mx, mx):
+        for z in (-mz, mz):
+            _caja(x - 0.08, 0, z - 0.08, x + 0.08, h, z + 0.08)
+    g = 0.07
+    _caja(-mx, h - g, mz - g, mx, h + g, mz + g)
+    _caja(-mx, h - g, -mz - g, mx, h + g, -mz + g)
+    _caja(-mx - g, h - g, -mz, -mx + g, h + g, mz)
+    _caja(mx - g, h - g, -mz, mx + g, h + g, mz)
+
+
+# ---------------------------------------------------------------- lo que se mueve
+
+def _pose_tigre(t):
+    """Dónde está el tigre y hacia dónde mira en el instante t.
+    Ciclo: camina a la derecha, gira 180°, camina a la izquierda, gira 180° más.
+    Devuelve (x, angulo_en_grados)."""
+    ciclo = 2 * (SEGUNDOS_CAMINAR + SEGUNDOS_GIRO)
+    u = t % ciclo
+    if u < SEGUNDOS_CAMINAR:                                    # va hacia +x
+        return -RECORRIDO + 2 * RECORRIDO * u / SEGUNDOS_CAMINAR, 0.0
+    u -= SEGUNDOS_CAMINAR
+    if u < SEGUNDOS_GIRO:                                       # gira en el extremo derecho
+        return RECORRIDO, 180.0 * _suave(u / SEGUNDOS_GIRO)
+    u -= SEGUNDOS_GIRO
+    if u < SEGUNDOS_CAMINAR:                                    # va hacia -x
+        return RECORRIDO - 2 * RECORRIDO * u / SEGUNDOS_CAMINAR, 180.0
+    u -= SEGUNDOS_CAMINAR                                       # gira en el extremo izquierdo
+    return -RECORRIDO, 180.0 + 180.0 * _suave(u / SEGUNDOS_GIRO)
+
+
+def _suave(p):
+    """Curva 0..1 que arranca y frena despacio (smoothstep)."""
+    return p * p * (3 - 2 * p)
+
+
+def _dibujar_tigre(t, malla):
+    """Transformaciones del curso: primero se traslada al punto del recorrido y luego
+    se rota alrededor de y. OpenGL aplica al modelo la ÚLTIMA llamada primero:
+    el tigre se gira en su origen y después se lleva a su lugar."""
+    x, angulo = _pose_tigre(t)
+    paso = abs(math.sin(t * 5.0))          # pequeño rebote al caminar
+    glPushMatrix()
+    glTranslatef(x, 0.15 + 0.03 * paso, CARRIL_TIGRE)
+    glRotatef(angulo, 0, 1, 0)
+    glRotatef(1.5 * math.sin(t * 10.0), 0, 0, 1)   # cabeceo leve
+    glScalef(ESCALA_TIGRE, ESCALA_TIGRE, ESCALA_TIGRE)
+    malla.dibujar()
+    glPopMatrix()
+
+
+def _dibujar_diamante(t, malla):
+    """El diamante gira sobre la roca y brilla: se le suma emisión que late."""
+    brillo = 0.45 + 0.35 * math.sin(t * 4.0)
+    glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, (brillo * 0.6, brillo * 0.8, brillo, 1.0))
+    glPushMatrix()
+    glTranslatef(ROCA[0], 0.98 + 0.05 * math.sin(t * 2.0), ROCA[1])
+    glRotatef(t * 60.0, 0, 1, 0)
+    glScalef(0.8, 0.8, 0.8)
+    malla.dibujar()
+    glPopMatrix()
+    glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, (0.0, 0.0, 0.0, 1.0))
+
+
+def _destello(t, angulo_camara):
+    """Halo del diamante: cuadros con mezcla aditiva que giran hacia la cámara (billboard)."""
+    glDisable(GL_LIGHTING)
+    glDepthMask(GL_FALSE)                  # el halo no tapa nada
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE)      # aditivo: suma luz
+    glPushMatrix()
+    glTranslatef(ROCA[0], 1.1, ROCA[1])
+    glRotatef(angulo_camara, 0, 1, 0)      # mismo giro que la cámara: el cuadro la mira
+    pulso = 0.5 + 0.5 * math.sin(t * 4.0)
+    for radio, alfa in ((0.55, 0.18), (0.3, 0.35)):
+        glBegin(GL_TRIANGLE_FAN)
+        glColor4f(0.75, 0.9, 1.0, alfa * (0.6 + 0.4 * pulso))
+        glVertex3f(0, 0, 0)
+        glColor4f(0.75, 0.9, 1.0, 0.0)     # borde transparente: se desvanece
+        for i in range(25):
+            a = 2 * math.pi * i / 24
+            glVertex3f(radio * math.cos(a), radio * math.sin(a), 0)
+        glEnd()
+    # Estrella de cuatro puntas que gira
+    glRotatef(t * 40.0, 0, 0, 1)
+    glColor4f(1.0, 1.0, 1.0, 0.5 * pulso)
+    glBegin(GL_TRIANGLES)
+    for k in range(4):
+        a = math.pi / 2 * k
+        largo = 0.45
+        glVertex3f(0.04 * math.cos(a + math.pi / 2), 0.04 * math.sin(a + math.pi / 2), 0)
+        glVertex3f(0.04 * math.cos(a - math.pi / 2), 0.04 * math.sin(a - math.pi / 2), 0)
+        glVertex3f(largo * math.cos(a), largo * math.sin(a), 0)
+    glEnd()
+    glPopMatrix()
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDepthMask(GL_TRUE)
+    glEnable(GL_LIGHTING)
+
+
+def _dibujar_ladrones(modelos):
+    """Los tres de pie fuera de la jaula, mirando hacia ella (-z), de espaldas a la cámara.
+    Los modelos miran a +x; girar 90° en y los deja mirando a -z."""
+    for ladron, (x, z) in zip(config.LADRONES, POSICIONES_LADRONES):
+        glPushMatrix()
+        glTranslatef(x, 0, z)
+        # Cada uno un poco girado hacia el centro de la jaula
+        glRotatef(90 - math.degrees(math.atan2(x, z)) * 0.6, 0, 1, 0)
+        modelos[ladron["nombre"]].dibujar()
+        glPopMatrix()
+
+
+def _camara(t):
+    """Travelling lento: la cámara va y viene en un arco alrededor de la jaula, sin dejar de
+    mirarla, y se acerca un poco al principio. Devuelve el ángulo de giro (grados)."""
+    angulo = 24.0 * math.sin(0.15 * t - 0.9)
+    radio = 6.0 + 2.5 * max(0.0, 1 - t / 6.0)
+    a = math.radians(angulo)
+    ojo = (radio * math.sin(a), 2.4, radio * math.cos(a))
+    gluLookAt(*ojo, 0.0, 0.6, 0.0, 0, 1, 0)
+    return angulo, ojo
+
+
+def _luz():
+    """Iluminación fija (tema del curso): una luz DIRECCIONAL (w = 0) cálida, de atardecer.
+    Se fija con la MODELVIEW en identidad, antes de gluLookAt: así la dirección está en
+    coordenadas de la cámara y la luz llega siempre desde atrás de ella, un poco desde arriba.
+    GL_COLOR_MATERIAL hace que glColor sea el color difuso y ambiente del material."""
+    glEnable(GL_LIGHTING)
+    glEnable(GL_LIGHT0)
+    glLightfv(GL_LIGHT0, GL_POSITION, (0.35, 0.6, 1.0, 0.0))
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, LUZ_CALIDA)
+    glLightfv(GL_LIGHT0, GL_AMBIENT, LUZ_AMBIENTE)
+    glLightfv(GL_LIGHT0, GL_SPECULAR, (0.0, 0.0, 0.0, 1.0))
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (0.0, 0.0, 0.0, 1.0))
+    glEnable(GL_COLOR_MATERIAL)
+    glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
+    glEnable(GL_NORMALIZE)      # glScalef deforma las normales; esto las vuelve a largo 1
+
+
+def _escena_3d(t):
+    """Todo lo 3D: cielo, escenario, jaula, tigre, diamante y ladrones."""
+    r = _recursos
+    canvas.modo_3d()
+    glUseProgram(0)
+    glClear(GL_DEPTH_BUFFER_BIT)
+    _luz()
+    angulo, ojo = _camara(t)
+
+    # Cielo: sin luz ni profundidad, centrado en el ojo para que parezca infinito
+    glDisable(GL_LIGHTING)
+    glDisable(GL_DEPTH_TEST)
+    glPushMatrix()
+    glTranslatef(ojo[0], 0, ojo[2])
+    glCallList(r["cielo"])
+    glPopMatrix()
+    glEnable(GL_DEPTH_TEST)
+    glEnable(GL_LIGHTING)
+
+    glCallList(r["escenario"])
+    glCallList(r["jaula"])
+    m = r["modelos"]
+    _dibujar_tigre(t, m["tigre"])
+    _dibujar_diamante(t, m["diamante"])
+    _dibujar_ladrones(m)
+    _destello(t, angulo)
+
+    # Dejar el estado limpio para el resto del juego
+    glDisable(GL_LIGHTING)
+    glDisable(GL_LIGHT0)
+    glDisable(GL_COLOR_MATERIAL)
+    glDisable(GL_NORMALIZE)
+    glDisable(GL_TEXTURE_2D)
+    glBindTexture(GL_TEXTURE_2D, 0)
+    glColor4f(1, 1, 1, 1)
+    canvas.modo_2d()
+
+
+def dibujar_zoo(t, version=None):
+    """Dibuja toda la pantalla. t = segundos desde que se ganó.
+    version: ya no se usa (quedó de la versión 2D)."""
+    if not _cargar_recursos():
+        _zoo_2d(t)
+        return
+
+    _escena_3d(t)
+
+    # Encima, en 2D: el cintillo de noticias y el fundido desde negro
+    if t >= INICIO_TITULAR:
+        _titular()
+    if t < FIN_FUNDIDO:
+        draw.rect(0, 0, config.ANCHO, config.ALTO, (0, 0, 0), 1 - t / FIN_FUNDIDO)
