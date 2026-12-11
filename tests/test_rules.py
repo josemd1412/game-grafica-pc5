@@ -70,24 +70,18 @@ class TestReglas(unittest.TestCase):
         r.llegar_salida()
         self.assertEqual(r.estado, "jugando")
 
-    def test_salida_del_banco_lleva_al_zoo(self):
+    def test_salida_con_botin_gana(self):
         r = Reglas()
         r.tomar_botin()
-        self.assertTrue(r.llegar_salida())
+        self.assertTrue(r.entrar_zoo())
+        self.assertFalse(r.entrar_zoo())
         self.assertEqual(r.escenario, "zoo")
-        self.assertEqual(r.estado, "jugando")
-
-    def test_salida_del_zoo_gana(self):
-        r = Reglas()
-        r.tomar_botin()
         r.llegar_salida()
-        self.assertFalse(r.llegar_salida())
         self.assertEqual(r.estado, "ganado")
 
     def test_partida_terminada_nada_cambia(self):
         r = Reglas()
         r.tomar_botin()
-        r.llegar_salida()
         r.llegar_salida()
         tiempo = r.tiempo
         self.assertFalse(r.disparar())

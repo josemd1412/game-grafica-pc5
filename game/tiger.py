@@ -30,7 +30,7 @@ def casilla(x, z):
 def libre(columna, fila):
     """True si la casilla existe en el mapa y no es pared."""
     return (0 <= columna < level.COLUMNAS and 0 <= fila < level.FILAS
-            and level.MAPA[fila][columna] != "#")
+            and level.MAPA[fila][columna] not in "#P")      # el portón: el tigre no sale
 
 
 def buscar_camino(origen, destino):
@@ -210,12 +210,13 @@ class Tigre:
         paso = min(velocidad * dt, distancia)
         mx, mz = dx / distancia * paso, dz / distancia * paso
         self.yaw = math.degrees(math.atan2(dz, dx))
-        if not level.choca(self.x + mx, self.z + mz, RADIO_CHOQUE):
+        cerrado = True          # para el tigre el portón siempre está cerrado
+        if not level.choca(self.x + mx, self.z + mz, RADIO_CHOQUE, cerrado):
             self.x += mx
             self.z += mz
-        elif not level.choca(self.x + mx, self.z, RADIO_CHOQUE):
+        elif not level.choca(self.x + mx, self.z, RADIO_CHOQUE, cerrado):
             self.x += mx
-        elif not level.choca(self.x, self.z + mz, RADIO_CHOQUE):
+        elif not level.choca(self.x, self.z + mz, RADIO_CHOQUE, cerrado):
             self.z += mz
 
     def recibir(self, en_cabeza):

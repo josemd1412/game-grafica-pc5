@@ -1,7 +1,8 @@
 """Mapa, paredes, colisiones y línea de vista. No importa pygame ni OpenGL.
 
 MAPA: cada carácter es una casilla de config.CASILLA metros.
-    '#' pared      '.' piso techado (banco)      ',' al aire libre (calle, zoológico)
+    '#' pared      '.' piso techado (banco)      ',' calle      ';' zoológico
+    'P' portón de entrada al zoológico: pared mientras porton_abierto sea False
 La columna es el eje x y la fila es el eje z.
 """
 import math
@@ -85,10 +86,45 @@ ESCENARIOS = {
 }
 
 
+# El mapa del juego: el banco y, al cruzar la calle, el zoológico, en un solo mapa continuo.
+# Donde antes estaba la furgoneta ahora está el portón de entrada al zoológico (fila 19).
+FILA_PORTON = 19
+_banco = ESCENARIOS["banco"]
+_zoo = ESCENARIOS["zoo"]
+
+
+def _bajar(punto, filas):
+    """Mueve un punto del mapa del zoológico hacia abajo, a su lugar en el mapa completo."""
+    return (punto[0], punto[1] + filas * config.CASILLA)
+
+
+ESCENARIOS["completo"] = {
+    "mapa": (_banco["mapa"][:FILA_PORTON]                       # banco y calle (filas 0-18)
+             + ["######PPP######"]                               # portón del zoológico
+             + [f.replace(",", ";") for f in _zoo["mapa"][1:]]),  # zoológico (filas 20-38)
+    "inicio": _banco["inicio"],
+    "yaw_inicio": _banco["yaw_inicio"],
+    "botin": _banco["botin"],
+    "salida": _bajar(_zoo["salida"], FILA_PORTON),      # salida al fondo del zoológico
+    "rutas": _banco["rutas"],
+    "tigre": _bajar(_zoo["tigre"], FILA_PORTON),
+}
+ENTRADA_ZOO = centro(7, FILA_PORTON)                    # centro del portón
+INICIO_ZOO = _bajar(_zoo["inicio"], FILA_PORTON)        # donde reaparece un ladrón en el zoo
+Z_ZOO = (FILA_PORTON + 1) * config.CASILLA              # desde aquí (en z) empieza el zoológico
+porton_abierto = False
+
+
+def en_zoo(z):
+    """True si la coordenada z ya está dentro del zoológico (pasado el portón)."""
+    return ESCENARIO == "zoo" or (ESCENARIO == "completo" and z >= Z_ZOO)
+
+
 def cambiar(nombre):
-    """Pasa al escenario "banco" o "zoo": reemplaza el mapa y los puntos de este módulo."""
+    """Elige el mapa: "completo" (el del juego), o "banco" / "zoo" sueltos (pruebas)."""
     global ESCENARIO, MAPA, COLUMNAS, FILAS, ANCHO, FONDO
-    global INICIO, YAW_INICIO, BOTIN, SALIDA, RUTAS, TIGRE
+    global INICIO, YAW_INICIO, BOTIN, SALIDA, RUTAS, TIGRE, porton_abierto
+    porton_abierto = False
     datos = ESCENARIOS[nombre]
     ESCENARIO = nombre
     MAPA = datos["mapa"]
@@ -104,22 +140,27 @@ def cambiar(nombre):
     TIGRE = datos["tigre"]
 
 
-cambiar("banco")
+cambiar("completo")
 
 
-def es_pared(x, z):
-    """True si el punto cae en una pared o fuera del mapa."""
+def es_pared(x, z, porton_cerrado=None):
+    """True si el punto cae en una pared o fuera del mapa.
+    El portón es pared mientras esté cerrado; porton_cerrado=True lo trata siempre como
+    pared (así el tigre nunca sale del zoológico)."""
     columna = math.floor(x / config.CASILLA)
     fila = math.floor(z / config.CASILLA)
     if not (0 <= columna < COLUMNAS and 0 <= fila < FILAS):
         return True
-    return MAPA[fila][columna] == "#"
+    simbolo = MAPA[fila][columna]
+    if simbolo == "P":
+        return porton_cerrado if porton_cerrado is not None else not porton_abierto
+    return simbolo == "#"
 
 
-def choca(x, z, radio):
+def choca(x, z, radio, porton_cerrado=None):
     """True si un círculo de ese radio toca una pared."""
     # Como el radio es menor que una casilla, basta mirar centro, lados y esquinas
-    return any(es_pared(x + dx, z + dz)
+    return any(es_pared(x + dx, z + dz, porton_cerrado)
                for dx in (-radio, 0, radio) for dz in (-radio, 0, radio))
 
 

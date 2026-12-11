@@ -9,7 +9,7 @@ class Reglas:
     ladron: índice en config.LADRONES del ladrón actual (0, 1, 2)
     balas, vida: del ladrón actual
     tiene_botin: bool
-    escenario: "banco" | "zoo". Al salir del banco con el diamante se pasa al zoológico.
+    escenario: "banco" | "zoo". Pasa a "zoo" cuando el ladrón cruza el portón del zoológico.
     ladrones_restantes: int, incluye al actual (3 al empezar)
     Cuando la partida terminó, nada cambia.
     """
@@ -60,16 +60,18 @@ class Reglas:
             return
         self.tiene_botin = True
 
-    def llegar_salida(self):
-        """En el banco, con el botín, pasan al zoológico. En el zoológico, se gana.
-        Devuelve True si se cambió de escenario."""
-        if self._terminada() or not self.tiene_botin:
+    def entrar_zoo(self):
+        """El ladrón cruzó el portón. Devuelve True la primera vez."""
+        if self._terminada() or self.escenario == "zoo":
             return False
-        if self.escenario == "banco":
-            self.escenario = "zoo"
-            return True
+        self.escenario = "zoo"
+        return True
+
+    def llegar_salida(self):
+        """La salida está al fondo del zoológico: gana si llega con el botín."""
+        if self._terminada() or not self.tiene_botin:
+            return
         self.estado = "ganado"
-        return False
 
     def actualizar(self, dt):
         """Descuenta el tiempo; en 0 se pierde."""
