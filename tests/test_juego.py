@@ -32,26 +32,31 @@ class TestJuego(unittest.TestCase):
         self.assertIs(paso(juego, "tomar"), juego)
         self.assertTrue(juego.reglas.tiene_botin)
         self.assertIn("Alarma", juego.mensaje)
-        # En la furgoneta: pasan al zoológico
-        juego.jugador.x, juego.jugador.z = level.SALIDA
+        self.assertTrue(level.porton_abierto)
+        # Cruza el portón: ya está en el zoológico (mismo mapa, sin cambiar de escena)
+        juego.jugador.x, juego.jugador.z = level.INICIO_ZOO
         self.assertIs(paso(juego), juego)
-        self.assertEqual(level.ESCENARIO, "zoo")
-        self.assertEqual(juego.policias, [])
-        self.assertIsNotNone(juego.tigre)
-        # El ladrón aparece en la entrada del zoológico, lejos del tigre
-        self.assertEqual((juego.jugador.x, juego.jugador.z), level.INICIO)
+        self.assertEqual(juego.reglas.escenario, "zoo")
+        self.assertGreater(juego.cartel, 0)
         # En la salida del zoológico: ganan
+        juego.tigre.vivo = False
         juego.jugador.x, juego.jugador.z = level.SALIDA
         self.assertIsInstance(paso(juego), scenes.EscenaZoo)
 
-    def test_reiniciar_vuelve_al_banco(self):
+    def test_porton_cerrado_sin_diamante(self):
         juego = scenes.EscenaJuego(azar=nunca)
-        juego.reglas.tomar_botin()
-        juego.jugador.x, juego.jugador.z = level.SALIDA
+        self.assertFalse(level.porton_abierto)
+        juego.jugador.x, juego.jugador.z = level.ENTRADA_ZOO[0], level.ENTRADA_ZOO[1] - 2
         paso(juego)
-        self.assertEqual(level.ESCENARIO, "zoo")
+        self.assertIn("portón", juego.mensaje)
+
+    def test_reiniciar_cierra_el_porton(self):
+        juego = scenes.EscenaJuego(azar=nunca)
+        juego.jugador.x, juego.jugador.z = level.BOTIN[0], level.BOTIN[1] + 1.5
+        paso(juego, "tomar")
+        self.assertTrue(level.porton_abierto)
         scenes.EscenaJuego(azar=nunca)
-        self.assertEqual(level.ESCENARIO, "banco")
+        self.assertFalse(level.porton_abierto)
 
     def test_salida_sin_botin_no_gana(self):
         juego = scenes.EscenaJuego(azar=nunca)
@@ -130,14 +135,6 @@ class TestJuego(unittest.TestCase):
         self.assertFalse(juego.quiere_salir())
         self.assertIn("Esc", juego.mensaje)
         self.assertTrue(juego.quiere_salir())
-
-    def test_salida_sin_diamante_avisa(self):
-        juego = scenes.EscenaJuego(azar=nunca)
-        juego.policias = []
-        juego.jugador.x, juego.jugador.z = level.SALIDA
-        paso(juego)
-        self.assertEqual(juego.reglas.estado, "jugando")
-        self.assertIn("diamante", juego.mensaje)
 
     def test_cuatro_disparos_gastan_tres_balas(self):
         juego = scenes.EscenaJuego(azar=nunca)

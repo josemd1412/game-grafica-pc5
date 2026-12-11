@@ -117,7 +117,8 @@ class EscenaInstrucciones:
         # Objetivo en tres pasos
         draw.rect(60, 116, config.ANCHO - 120, 100, PANEL)
         text.escribir("1. Toma el diamante de la bóveda (tecla E)", 85, 124, 30, config.AMARILLO)
-        text.escribir("2. Llega a la furgoneta", 85, 154, 30, config.TURQUESA)
+        text.escribir("2. Cruza la calle hasta el portón del zoológico", 85, 154, 30,
+                      config.TURQUESA)
         text.escribir("3. Cruza el zoológico: ¡cuidado con el tigre!", 85, 184, 30,
                       config.NARANJA_TIGRE)
 
@@ -161,7 +162,7 @@ class EscenaInstrucciones:
 
 # Escenario cuyas display lists están en la tarjeta de video. Al pasar del banco al
 # zoológico (o volver a jugar) se reconstruyen una sola vez.
-_escenario_en_gpu = "banco"
+_escenario_en_gpu = level.ESCENARIO
 
 
 def _preparar_escenario():
@@ -175,7 +176,7 @@ class EscenaJuego:
     captura_raton = True
 
     def __init__(self, azar=random.random):
-        level.cambiar("banco")            # cada partida empieza en el banco
+        level.cambiar("completo")         # banco + calle + zoológico; el portón cerrado
         self.jugador = Jugador()
         self.reglas = rules.Reglas()
         self.policias = police.crear_policias()
@@ -191,7 +192,7 @@ class EscenaJuego:
         self.tiempo_mensaje = 0.0
         self.espera_reinicio = 0.0        # > 0 tras la primera R
         self.espera_salida = 0.0          # > 0 tras el primer Esc
-        self.tigre = None                 # aparece en el zoológico
+        self.tigre = Tigre(*level.TIGRE)  # suelto en el zoológico; no puede cruzar el portón
         self.cartel = 0.0                 # segundos que queda el cartel "ZOOLÓGICO"
 
     def avisar(self, texto):
@@ -292,27 +293,22 @@ class EscenaJuego:
         j = self.jugador
         if "tomar" in acciones and not self.reglas.tiene_botin and level.cerca_botin(j.x, j.z):
             self.reglas.tomar_botin()
-            self.avisar("¡Alarma! Escapa a la furgoneta")
-        if level.en_salida(j.x, j.z):
-            if self.reglas.tiene_botin:
-                if self.reglas.llegar_salida():
-                    self._ir_al_zoo()
-            elif self.tiempo_mensaje == 0:
-                self.avisar("Primero toma el diamante de la bóveda")
+            level.porton_abierto = True    # la única salida: cruzar el zoológico
+            self.avisar("¡Alarma! Huye por el portón del zoológico")
+        # Frente al portón cerrado
+        cerca_porton = math.hypot(j.x - level.ENTRADA_ZOO[0], j.z - level.ENTRADA_ZOO[1]) < 3.5
+        if cerca_porton and not level.porton_abierto and self.tiempo_mensaje == 0:
+            self.avisar("El portón está cerrado: primero toma el diamante")
+        # Cruzó el portón: ya está en el zoológico
+        if level.en_zoo(j.z) and self.reglas.entrar_zoo():
+            self.cartel = 3.0
+            self.avisar("¡Cuidado! Hay un tigre suelto")
+        if level.en_zoo(j.z) and level.en_salida(j.x, j.z):
+            self.reglas.llegar_salida()
 
     def _blancos(self):
         """A qué se le puede disparar: los policías y, en el zoológico, el tigre."""
         return self.policias + ([self.tigre] if self.tigre else [])
-
-    def _ir_al_zoo(self):
-        """Segundo escenario: escapan a pie por un zoológico con un tigre suelto."""
-        level.cambiar("zoo")
-        self.jugador = Jugador()
-        self.policias = []
-        self.tigre = Tigre(*level.TIGRE)
-        self.invulnerable = SEGUNDOS_INVULNERABLE
-        self.cartel = 3.0
-        self.avisar("¡Escapan por el zoológico! Hay un tigre suelto")
 
     def _policias(self, dt):
         j = self.jugador
@@ -332,8 +328,11 @@ class EscenaJuego:
         anterior = self.reglas.ladron
         cayo = self.reglas.recibir_disparo()
         if cayo and self.reglas.estado == "jugando":
-            # Entra el siguiente ladrón por la puerta del banco
-            self.jugador = Jugador()
+            # Entra el siguiente: en la entrada del banco, o en la del zoológico si ya llegaron
+            if self.reglas.escenario == "zoo":
+                self.jugador = Jugador(*level.INICIO_ZOO, yaw=90.0)
+            else:
+                self.jugador = Jugador()
             self.invulnerable = SEGUNDOS_INVULNERABLE
             if self.tigre and self.tigre.vivo:
                 # Para que no ataque al recién llegado, el tigre vuelve a su jaula

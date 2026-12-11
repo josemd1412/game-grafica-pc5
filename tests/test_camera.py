@@ -63,7 +63,7 @@ class TestCamara(unittest.TestCase):
         # En muchos puntos y direcciones, la cámara nunca queda en una pared
         for fila, texto in enumerate(level.MAPA):
             for columna, c in enumerate(texto):
-                if c == "#":
+                if c in "#P":           # paredes y el portón (cerrado al empezar)
                     continue
                 x, z = level.centro(columna, fila)
                 for yaw in range(0, 360, 45):
